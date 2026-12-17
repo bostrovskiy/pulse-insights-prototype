@@ -1,0 +1,28 @@
+html,
+body {
+  margin: 0;
+}
+.proto-shell {
+  min-height: 100vh;
+  padding: 24px;
+  box-sizing: border-box;
+}
+#proto-layer {
+  position: relative;
+  z-index: 50;
+}
+.rc-adv-drawer-pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0;
+}
+.rc-adv-drawer-pager .rc-adv-muted {
+  margin-right: auto;
+}
+.rc-adv-plans-error,
+.rc-adv-period-problem {
+  margin: 0;
+  color: var(--rc-danger, #b42318);
+  font-size: 13px;
+}
