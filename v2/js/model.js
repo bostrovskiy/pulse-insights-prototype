@@ -24,8 +24,8 @@
       return { key: key, part_number: null, item: item, manufacturer: null, manufacturerName: null, category: fr.cat, uom: fr.uom };
     }
     var p = PART[key];
-    var m = MFR[p.manufacturer];
-    return { key: key, part_number: p.part_number, item: p.item, manufacturer: m.id, manufacturerName: m.name, category: m.category, uom: p.uom };
+    var m = p.manufacturer ? MFR[p.manufacturer] : null;
+    return { key: key, part_number: p.part_number, item: p.item, manufacturer: m ? m.id : null, manufacturerName: m ? m.name : null, category: m ? m.category : p.cat || null, uom: p.uom };
   }
   function requestedQty(req, key) {
     var l = req.lines.find(function (x) { return lineKey(x) === key; });
@@ -40,7 +40,14 @@
   // Quotes on requests that weren't canceled, oldest first, and the price history of part-numbered lines.
   var QUOTES = [];
   var PRICE_HISTORY = {};
-  D.requests.forEach(function (r) { if (r.quote && r.status !== "canceled") { QUOTES.push(r); } });
+  // One rule for the two undecided states: "waiting for a decision" up to 45 days after the close, "no decision" after.
+  var CUT = new Date(Date.parse(D.meta.snapshot + "T00:00:00Z") - 45 * DAY).toISOString().slice(0, 10);
+  D.requests.forEach(function (r) {
+    if (!r.quote || r.status === "canceled") { return; }
+    var d = r.quote.decision;
+    if (d === "pending" || d === "no_decision") { r.quote.decision = r.closes >= CUT ? "pending" : "no_decision"; }
+    QUOTES.push(r);
+  });
   QUOTES.sort(function (a, b) { return a.quote.submitted < b.quote.submitted ? -1 : a.quote.submitted > b.quote.submitted ? 1 : 0; });
   QUOTES.forEach(function (r) {
     r.quote.lines.forEach(function (l) {

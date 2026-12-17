@@ -42,3 +42,8 @@ table.nx-table td.nx-diff { white-space: normal; min-width: 150px; }
   .nx-label-filter .rc-insights-segmented { flex-wrap: wrap; max-width: 100%; }
   .nx-label-filter .rc-insights-segment { border-bottom: 1px solid var(--rc-line-2); }
 }
+.nx-group-title { margin: 4px 0 -2px; font-size: var(--rc-font-size-m); font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; color: var(--rc-ink-3); }
+.nx-group-title + .nx-findings { margin-top: 0; }
+.nx-findings + .nx-group-title { margin-top: 10px; }
+.nx-swatch-nd, .rc-adv-week-seg.nx-seg-nd { background: #c9d0dc; }
+.nx-out td { white-space: normal; }

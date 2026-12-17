@@ -23,10 +23,13 @@
 <div id="proto-layer" class="rc-tokens rc-theme-light"></div>
 <script>
 (function () {
-  var m = /[?&]who=(small|medium|large)(&|$)/.exec(window.location.search);
-  document.write('<script src="data/' + (m ? m[1] : "medium") + '.js"><\/script>');
+  var m = /[?&]who=(small|medium|large|regular)(&|$)/.exec(window.location.search);
+  var who = m ? m[1] : "medium";
+  if (who === "regular" && /[?&]known=1(&|$)/.test(window.location.search)) { who = "regular-known"; }
+  document.write('<script src="data/' + who + '.js"><\/script>');
 })();
 </script>
+<script src="js/shift.js"></script>
 <script src="js/market.js"></script>
 <script src="js/model.js"></script>
 <script src="js/ui.js"></script>

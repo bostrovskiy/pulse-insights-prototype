@@ -14,7 +14,7 @@
   var PLAN = /(^|[?&])plan=free(&|$)/.test(window.location.search) ? "free" : "pro";
   var FINDING_OPEN = PLAN === "free" && /(^|[?&])finding=open(&|$)/.test(window.location.search);
   var KEEP = ["p", "from", "to", "buyer", "mfr", "cat", "loc", "by", "m"];
-  var ORDER = ["p", "from", "to", "buyer", "mfr", "cat", "loc", "by", "m", "label", "ls", "n", "nb", "nr", "soon", "known", "q", "hl", "at", "list", "lin"];
+  var ORDER = ["p", "from", "to", "buyer", "mfr", "cat", "loc", "by", "m", "label", "ls", "n", "nb", "nr", "nm", "soon", "known", "q", "hl", "at", "list", "lin"];
   var DIMS = { buyer: true, manufacturer: true, category: true, location: true, part: true };
   var LOCKED = { b4: true, lost: true, b8: true, repeats: true, usual: true, b9: true, b10: true, b11: true };
 
@@ -115,7 +115,9 @@
     var f = filters();
     var w = win();
     var sc = R.card && R.card.dim !== "part" ? I.cardScope(f, w, R.card.dim, R.card.key) : I.scope(f, w);
-    NX.openSpec = FINDING_OPEN ? ((NX.openCard(I.worth(I.scope(f, w)).top) || {}).spec || null) : null;
+    var openCard = FINDING_OPEN ? NX.openCard(I.worth(I.scope(f, w)).top) : null;
+    NX.openSpec = openCard ? openCard.spec || null : null;
+    NX.markOpenParts(openCard);
     NX.ctx = { f: f, w: w, sc: sc, plan: PLAN, findingOpen: FINDING_OPEN, params: R.params, section: R.section, card: R.card, periodText: periodText() };
   }
 
@@ -173,7 +175,7 @@
   function cardScreen() {
     var s = sectionById(R.section);
     var back = '<p class="nx-back"><a class="rc-adv-ex-link is-small" href="' + attr(build({ section: s.id, card: null, params: kept() })) + '"><span aria-hidden="true">\u2190</span>&nbsp;' + esc(s.label) + "</a></p>";
-    if (PLAN === "free") {
+    if (PLAN === "free" && !(R.card.dim === "part" && NX.openParts && NX.openParts[R.card.key])) {
       return back + '<div class="nx-card-head"><p class="nx-card-kind">' + NX.labels.DIM_LABEL[R.card.dim] + '</p><h2 class="nx-card-title" tabindex="-1" data-screen-heading="">' + esc(I.name(R.card.dim, R.card.key)) + "</h2></div>" + B.lock("results");
     }
     return back + (R.card.dim === "part" ? B.partCard(R.card.key) : B.entityCard(R.card.dim, R.card.key));
@@ -202,12 +204,12 @@
       var rows = knownMode ? knownList.map(function (x) { return x.r; }) : soon ? I.openSoon(f0).filter(function (r) { return !knownBy[r.id]; }) : I.openInvitations(f0, false).slice();
       var title = knownMode ? "Invitations for parts you've quoted before" : soon ? "Invitations closing in the next 3 days" : "Open invitations";
       var intro = (knownMode ? "Check your last price before you quote. Not-won parts come first." : soon ? "Quote or decline them before they close." : "Invitations you haven't answered yet. Decline the ones you won't quote, so buyers know.") + (filterText(f0) !== "No filters" ? " " + filterText(f0) + "." : "");
-      var table = rows.length ? '<div class="rc-adv-ex"><div class="rc-adv-ex-table-wrap nx-table-wrap"><table class="rc-adv-ex-table is-wide nx-table nx-sticky"><thead><tr><th scope="col">Request</th><th scope="col">Buyer</th><th scope="col">Invited</th><th scope="col">Closes</th><th scope="col">' + (knownMode ? "Part you've quoted before" : "Items") + '</th><th scope="col"><span class="rc-adv-sr-only">Actions</span></th></tr></thead><tbody>' +
+      var table = rows.length ? '<div class="rc-adv-ex"><div class="rc-adv-ex-table-wrap nx-table-wrap"><table class="rc-adv-ex-table is-wide nx-table nx-sticky"><thead><tr><th scope="col">Request</th><th scope="col">Buyer</th><th scope="col">Ship to</th><th scope="col">Invited</th><th scope="col">Closes</th><th scope="col">' + (knownMode ? "Part you've quoted before" : "Items and quantity") + '</th><th scope="col"><span class="rc-adv-sr-only">Actions</span></th></tr></thead><tbody>' +
         rows.map(function (r) {
           var dec = !!S.declined[r.id];
-          return '<tr><th scope="row">' + esc(r.buyer_rfq) + '<span class="nx-cell-sub">' + esc(r.title) + '</span><span class="nx-cell-sub">Delivered to ' + esc(I.name("location", r.ship_to)) + "</span></th><td>" + esc(I.name("buyer", r.buyer)) + "</td><td>" + U.date(r.invited) + "</td><td>" + U.date(r.closes) + "</td><td>" +
-            (knownMode ? knownBy[r.id].known.map(function (k) { var i = I.info(k.key); return '<span class="nx-known"><a class="rc-adv-ex-link is-strong" href="' + attr(build({ section: "pricing", card: { dim: "part", key: k.key }, params: {} })) + '">' + esc(i.part_number) + "</a> " + esc(i.item) + '<span class="nx-cell-sub">Last quoted ' + U.unit(k.last.price) + " on " + U.date(k.last.v.day) + " \u00b7 " + esc(NX.labels.RESULT[k.last.result]) + "</span></span>"; }).join("")
-              : r.lines.map(function (l) { return esc(I.partLabel(I.keyOf(l))); }).join(", ")) + "</td>" +
+          return '<tr><th scope="row">' + esc(r.buyer_rfq) + '<span class="nx-cell-sub">' + esc(r.title) + "</span></th><td>" + esc(I.name("buyer", r.buyer)) + "</td><td>" + esc(I.name("location", r.ship_to)) + "</td><td>" + U.date(r.invited) + "</td><td>" + U.date(r.closes) + "</td><td>" +
+            (knownMode ? knownBy[r.id].known.map(function (k) { var i = I.info(k.key); var ln = r.lines.find(function (l) { return l.part === k.key; }); return '<span class="nx-known"><a class="rc-adv-ex-link is-strong" href="' + attr(build({ section: "pricing", card: { dim: "part", key: k.key }, params: {} })) + '">' + esc(i.part_number) + "</a> " + esc(i.item) + " \u00b7 " + count(ln.qty) + " " + esc(i.uom || "EA") + '<span class="nx-cell-sub">Last quoted ' + U.unit(k.last.price) + " on " + U.date(k.last.v.day) + " \u00b7 " + esc(NX.labels.RESULT[k.last.result]) + "</span></span>"; }).join("")
+              : r.lines.map(function (l) { var i = I.info(I.keyOf(l)); return '<span class="nx-known">' + esc(I.partLabel(I.keyOf(l))) + (i.part_number ? " " + esc(i.item) : "") + " \u00b7 " + count(l.qty) + " " + esc(i.uom || "EA") + "</span>"; }).join("")) + "</td>" +
             '<td class="nx-actions-cell"><button type="button" class="rc-adv-button" data-act="quote-inv" data-value="' + r.id + '"' + (dec ? " disabled" : "") + '>Quote</button><button type="button" class="rc-adv-button" data-act="decline" data-value="' + r.id + '" aria-pressed="' + dec + '">' + (dec ? "Declined \u00b7 Undo" : "Decline") + "</button></td></tr>";
         }).join("") + "</tbody></table></div></div>"
         : '<p class="nx-quiet">No open invitations right now.</p>';
@@ -230,7 +232,7 @@
       case "inv": base = "Invitations"; break;
       case "na": base = "Invitations closed without an answer"; break;
       case "dec": base = "Declined"; what = I.reasonText(p[1]); break;
-      case "nd": base = "Requests closed without a decision"; break;
+      case "nd": base = "Quotes with no decision"; what = "closed more than 45 days ago"; break;
       case "wt": base = "Requests still waiting for a decision"; what = "closed 8 to 21 days ago"; break;
       case "pa": base = "Lost quotes"; what = "a part more than 3% above your usual price"; break;
       case "lu": base = "Lost quotes"; what = "items not priced"; break;
@@ -290,7 +292,7 @@
     var list = I.resolveList(spec, filters(), win(), lin);
     var sort = S.listSort || { key: "closed", dir: "desc" };
     var rows = U.sortRows(list, sort, LIST_GET);
-    var head = "<tr>" + [["request", "Request", false], ["closed", "Closed", false], ["buyer", "Buyer", false], ["total", "Your total", true], ["result", "Result", false]].map(function (c) { return U.sortHeader("panel", c[0], c[1], c[2], sort); }).join("") + "</tr>";
+    var head = "<tr>" + [["request", "Request", false], ["closed", "Closed", false], ["buyer", "Buyer", false], ["total", "Your total, whole quote", true], ["result", "Result", false]].map(function (c) { return U.sortHeader("panel", c[0], c[1], c[2], sort); }).join("") + "</tr>";
     var body = rows.length ? rows.map(function (r) {
       var total = bidOf(r);
       return '<tr><th scope="row">' + NX.rowToggle(r, "p") + '<span class="nx-cell-sub">' + esc(r.title) + '</span><span class="nx-cell-sub">Delivered to ' + esc(I.name("location", r.ship_to)) + "</span></th><td>" + U.date(closedOf(r)) + "</td><td>" + esc(I.name("buyer", r.buyer)) +
@@ -562,7 +564,7 @@
       case "clear-filters": navigate(withParams({ buyer: null, mfr: null, cat: null, loc: null }), { keepScroll: true, keepPopover: !!pop && pop.kind === "filters" }); if (S.popover) { renderLayer(); } focusAfterChips(); return;
       case "showby": navigate(withParams({ by: el.getAttribute("data-value") === "category" ? null : el.getAttribute("data-value"), nb: null }), { replace: true, keepScroll: true }); return;
       case "label": navigate(withParams({ label: el.getAttribute("data-value") || null, n: null }), { replace: true, keepScroll: true }); return;
-      case "more": { var mk = el.getAttribute("data-value"); var cur0 = Number(R.params[mk]) || 25; var ch0 = {}; ch0[mk] = String(cur0 + 25); navigate(withParams(ch0), { replace: true, keepScroll: true }); return; }
+      case "more": { var mk = el.getAttribute("data-value"); var step = Number(el.getAttribute("data-step")) || 0; var cur0 = Number(R.params[mk]) || ((mk === "nb" || mk === "nm") ? 10 : 25); var ch0 = {}; ch0[mk] = String(step > 25 ? step : cur0 + 25); navigate(withParams(ch0), { replace: true, keepScroll: true }); return; }
       case "measure": navigate(withParams({ m: el.getAttribute("data-value") === "value" ? "value" : null }), { replace: true, keepScroll: true }); return;
       case "sort": {
         var table = el.getAttribute("data-table"); var key = el.getAttribute("data-key");

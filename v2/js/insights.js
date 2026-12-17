@@ -97,7 +97,10 @@
       above: maxRatio !== null && maxRatio > ABOVE, delivery: dl.bucket, late: dl.late,
     };
     v.labels = [];
-    if (v.unquoted) { v.labels.push({ k: "lines", n: unpriced }); }
+    if (v.unquoted) {
+      var miss = lines.filter(function (l) { return l.price === null; });
+      v.labels.push({ k: "lines", n: unpriced, item: unpriced === 1 ? info(keyOf(miss[0])).item.split(",")[0] : null });
+    }
     if (v.above) { var ab = (maxRatio - 1) * 100; v.labels.push({ k: "price", n: ab < 10 ? Math.ceil(ab * 10 - 1e-9) / 10 : Math.round(ab) }); }
     if (dl.bucket === "late") { v.labels.push({ k: "late", n: dl.late }); }
     return v;
@@ -376,7 +379,8 @@
       return ra - rb || SPECIFIC[a.kind] - SPECIFIC[b.kind];
     });
     var all = now.concat(lessons);
-    return { all: all, top: all.slice(0, 3) };
+    var nowTop = now.slice(0, 3); var pastTop = lessons.slice(0, 2);
+    return { all: all, now: nowTop, past: pastTop, top: nowTop.concat(pastTop) };
   }
 
   /** For a lost quote: the newest later quote of one of its parts, with its price and result. */
