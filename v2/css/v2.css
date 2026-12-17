@@ -47,3 +47,11 @@ table.nx-table td.nx-diff { white-space: normal; min-width: 150px; }
 .nx-findings + .nx-group-title { margin-top: 10px; }
 .nx-swatch-nd, .rc-adv-week-seg.nx-seg-nd { background: #c9d0dc; }
 .nx-out td { white-space: normal; }
+
+/* "Worth a look" with one card in each group: the two groups stand side by side */
+.nx-groups.is-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.nx-wgroup { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.nx-wgroup .nx-group-title { margin: 4px 0 -2px; }
+.nx-groups.is-pair .nx-findings.is-1 { grid-template-columns: minmax(0, 1fr); flex: 1; }
+.nx-groups.is-pair .nx-finding { height: 100%; box-sizing: border-box; }
+@media (max-width: 720px) { .nx-groups.is-pair { grid-template-columns: minmax(0, 1fr); } }

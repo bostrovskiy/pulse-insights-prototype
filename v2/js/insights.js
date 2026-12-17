@@ -99,9 +99,9 @@
     v.labels = [];
     if (v.unquoted) {
       var miss = lines.filter(function (l) { return l.price === null; });
-      v.labels.push({ k: "lines", n: unpriced, item: unpriced === 1 ? info(keyOf(miss[0])).item.split(",")[0] : null });
+      v.labels.push({ k: "lines", n: unpriced, item: unpriced === 1 ? info(keyOf(miss[0])).item.split(",")[0] : null, part: unpriced === 1 ? info(keyOf(miss[0])).part_number || null : null });
     }
-    if (v.above) { var ab = (maxRatio - 1) * 100; v.labels.push({ k: "price", n: ab < 10 ? Math.ceil(ab * 10 - 1e-9) / 10 : Math.round(ab) }); }
+    if (v.above) { var ab = (maxRatio - 1) * 100; var top = ratios.find(function (x) { return x.ratio === maxRatio; }); v.labels.push({ k: "price", n: ab < 10 ? Math.ceil(ab * 10 - 1e-9) / 10 : Math.round(ab), part: top ? info(top.key).part_number || null : null }); }
     if (dl.bucket === "late") { v.labels.push({ k: "late", n: dl.late }); }
     return v;
   }
@@ -246,9 +246,10 @@
         if (e.views.indexOf(v) < 0) { e.views.push(v); }
         if (e.prices.indexOf(x.price) < 0) { e.prices.push(x.price); }
         if (x.ratio - 1 > e.above) { e.above = x.ratio - 1; }
-        if (v.decided >= e.lastDay) { e.lastDay = v.decided; e.usual = x.usual; e.lastPrice = x.price; e.buyer = v.r.buyer; e.lastAbove = x.ratio - 1; }
+        if (v.decided >= e.lastDay) { e.lastDay = v.decided; e.lastSent = v.day; e.usual = x.usual; e.lastPrice = x.price; e.buyer = v.r.buyer; e.lastAbove = x.ratio - 1; }
       });
     });
+    totals(views).lost.forEach(function (v) { v.ratios.forEach(function (x) { if (by[x.key] && x.ratio <= 1) { by[x.key].lostAtOrBelow = true; } }); });
     return Object.keys(by).map(function (k) { var e = by[k]; e.info = info(k); e.prices.sort(function (a, b) { return a - b; }); return e; })
       .sort(function (a, b) { return a.lastDay < b.lastDay ? 1 : a.lastDay > b.lastDay ? -1 : b.above - a.above; });
   }
@@ -368,7 +369,7 @@
     if (soon.length) { now.push({ kind: "soon", n: soon.length, list: soon, spec: null }); }
     var wt = waiting(sc.f);
     if (wt.length) { now.push({ kind: "waiting", n: wt.length, list: wt, spec: "wt" }); }
-    var parts = lostAbove(sc.views);
+    var parts = lostAbove(sc.views).filter(function (e) { return !e.lostAtOrBelow; });
     if (parts.length) { lessons.push({ kind: "price", n: parts.length, list: parts, spec: "pa", newest: parts[0].lastDay, quotes: totals(sc.views).lost.filter(function (v) { return v.above; }).length }); }
     var lines = t.lost.filter(function (v) { return v.unquoted; }).sort(byDecidedDesc);
     if (lines.length >= LINES_MIN && lines.length / t.lost.length >= LINES_SHARE) {
@@ -443,7 +444,12 @@
       case "inv": return sc.invitations;
       case "na": return funnel(sc).noAnswer;
       case "dec": return funnel(sc).declined.filter(function (r) { return parts[1] === undefined || reasonId(r.decline_reason) === parts[1]; });
-      case "pa": return rs(t().lost.filter(function (v) { return v.above; }));
+      case "pa": {
+        // the same parts as the card: above the usual price, and not also lost at or below it in the period
+        var keep = {};
+        lostAbove(sc.views).filter(function (e) { return !e.lostAtOrBelow; }).forEach(function (e) { keep[e.key] = true; });
+        return rs(t().lost.filter(function (v) { return v.ratios.some(function (x) { return x.ratio > ABOVE && keep[x.key]; }); }));
+      }
       case "lu": return rs(t().lost.filter(function (v) { return v.unquoted; }));
       case "late": return rs(t().closed.filter(function (v) { return v.delivery === "late"; }));
       case "wk": return rs(sc.views.filter(function (v) { return M.mondayOf(v.day) === parts[1]; }));
