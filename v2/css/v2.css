@@ -1,0 +1,35 @@
+/* Version 2: "Worth a look" cards, labels on lost quotes, label chips, comparison lines, "Show more". */
+.nx-findings.is-1 { grid-template-columns: minmax(0, 560px); }
+.nx-findings.is-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.nx-finding-counts { margin: 0; font-size: var(--rc-font-size-base); font-weight: 600; color: var(--rc-ink); }
+.nx-examples { display: flex; flex-direction: column; gap: 4px; margin: 2px 0; padding: 0; list-style: none; }
+.nx-examples li { padding-left: 10px; border-left: 2px solid var(--rc-line-2); font-size: var(--rc-font-size-m); line-height: 1.45; color: var(--rc-ink-2); }
+.nx-ex-id { font-weight: 700; color: var(--rc-ink); }
+.nx-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.nx-tag { font-size: var(--rc-font-size-s); font-weight: 600; white-space: nowrap; }
+.nx-lost-controls { display: flex; flex-direction: column; gap: 10px; }
+.nx-field-inline { max-width: 420px; }
+.nx-lost-controls #lost-hint { margin-top: -6px; }
+.nx-chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.nx-chip-filter { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px; border: 1px solid var(--rc-line-2); border-radius: 999px; background: var(--rc-bg-1); color: var(--rc-ink-2); font: inherit; font-size: var(--rc-font-size-m); font-weight: 600; cursor: pointer; }
+.nx-chip-filter:hover { background: var(--rc-bg-3); color: var(--rc-ink); }
+.nx-chip-filter[aria-pressed="true"] { border-color: var(--rc-ink); background: var(--rc-ink); color: var(--rc-bg-1); }
+.nx-chip-count { font-weight: 700; }
+.nx-patterns { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px; border: 1px solid var(--rc-line); border-radius: var(--rc-radius-m); background: var(--rc-bg-3); max-width: 820px; }
+.nx-pattern { margin: 0; font-size: var(--rc-font-size-base); font-weight: 600; color: var(--rc-ink); }
+.nx-pattern .nx-finding-evidence { display: block; font-weight: 400; }
+.nx-more { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 10px; }
+.nx-part-last { flex-basis: 100%; color: var(--rc-ink-2); }
+.nx-actions-cell { display: flex; gap: 8px; }
+
+.nx-detail { max-width: 900px; }
+.nx-kpis .rc-adv-kpi-caption, .nx-kpis .rc-adv-kpi-caption-text { white-space: normal; overflow: visible; text-overflow: clip; }
+table.nx-table td.nx-diff { white-space: normal; min-width: 150px; }
+@media (max-width: 640px) {
+  #lost-table tbody th { white-space: normal; min-width: 104px; max-width: 120px; }
+  #lost-table td.nx-diff { min-width: 170px; }
+}
+@media (min-width: 721px) and (max-width: 960px) { .nx-findings, .nx-findings.is-2 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); } }
+@media (max-width: 720px) { .nx-findings, .nx-findings.is-2 { grid-template-columns: minmax(0, 1fr); } }
+.nx-label-filter .rc-insights-segment { min-height: 32px; height: auto; color: var(--rc-ink-2); }
+.nx-label-filter .rc-insights-segment.is-active { color: var(--rc-accent-ink); }

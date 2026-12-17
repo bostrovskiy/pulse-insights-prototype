@@ -1,0 +1,584 @@
+/* Insights version 2: the blocks. Each block renders from the current context (NX.ctx) and returns HTML. */
+(function () {
+  "use strict";
+  var NX = window.NX = window.NX || {};
+  var M = window.PROTO_MODEL;
+  var I = window.PROTO_INSIGHTS;
+  var U = window.PROTO_UI;
+  var D = M.D;
+  var esc = U.esc; var attr = U.attr; var count = U.count; var usd = U.usd; var unit = U.unit; var NO = U.NO_VALUE;
+  var L = I.LIMITS;
+
+  var DIM_LABEL = { buyer: "Buyer", manufacturer: "Manufacturer", category: "Category", part: "Part", location: "Location" };
+  var DIM_PLURAL = { buyer: "buyer", manufacturer: "manufacturer", category: "category", part: "part", location: "location" };
+  var RESULT = { won: "Won", partial: "Partly won", lost: "Not won", pending: "Waiting for a decision", no_decision: "No decision", not_priced: "Not priced",
+    no_answer: "No answer", declined: "Declined", canceled: "Canceled by the buyer", open: "Open" };
+  var TOPIC = { soon: "Invitations closing soon", nodecision: "Requests without a decision", price: "Parts above your usual price",
+    lines: "Lost quotes with items not priced", late: "Quotes promised later than requested" };
+  var CHIP = { lines: "Items not priced", price: "Above your usual price", late: "Later than requested" };
+  var PAGE = 25;
+
+  function ctx() { return NX.ctx; }
+  function plural(n, one, other) { return count(n) + " " + (n === 1 ? one : other); }
+  function pct(a, b) { return Math.round((a / b) * 100) + "%"; }
+  function rateCell(won, closed) { return closed === 0 ? '<span class="nx-muted">' + NO + "</span>" : closed < L.RATE_MIN ? '<span class="nx-muted">Too few to rate</span>' : "<strong>" + pct(won, closed) + "</strong>"; }
+  function labelText(x) {
+    if (x.k === "lines") { return x.n === 1 ? "1 item not priced" : count(x.n) + " items not priced"; }
+    if (x.k === "price") { return x.n + "% above your usual price"; }
+    return x.n === 1 ? "1 day later than requested" : count(x.n) + " days later than requested";
+  }
+  function tags(v) {
+    if (!v.labels.length) { return '<span class="nx-muted" aria-label="No label">' + NO + "</span>"; }
+    return '<span class="nx-tags">' + v.labels.map(function (x) { return '<span class="rc-tag kind nx-tag">' + esc(labelText(x)) + "</span>"; }).join("") + "</span>";
+  }
+  function pageParam(key) { var n = Number(ctx().params[key]); return n > 0 ? n : PAGE; }
+  function moreFoot(shown, total, key) {
+    if (total <= PAGE) { return ""; }
+    return '<div class="nx-more"><p class="nx-note" role="status">Showing ' + count(shown) + " of " + count(total) + ".</p>" +
+      (shown < total ? '<button type="button" class="rc-adv-button" data-act="more" data-value="' + key + '">Show ' + count(Math.min(PAGE, total - shown)) + " more</button>" : "") + "</div>";
+  }
+
+  // ── Links ──────────────────────────────────────────────────────────────────────────────────
+  var FREE_LISTS = { w: true, inv: true, na: true, dec: true };
+  NX.listAllowed = function (spec, plan) { var k = String(spec).split("~")[0]; return plan !== "free" || !!FREE_LISTS[k] || (!!NX.openSpec && k === NX.openSpec); };
+  function listAllowed(spec) { return NX.listAllowed(spec, ctx().plan); }
+  function listLink(spec, text, label, lin) {
+    if (!listAllowed(spec)) { return text; }
+    return '<a class="rc-adv-ex-link nx-num" href="' + attr(NX.listHref(spec, lin)) + '" data-list="' + attr(spec) + '"' + (label ? ' aria-label="' + attr(label) + '"' : "") + ">" + text + "</a>";
+  }
+  function numLink(n, spec, label, lin) { return n > 0 ? listLink(spec, count(n), label, lin) : count(n); }
+  function wonOf(won, closed, spec, label, lin) {
+    var text = count(won) + " of " + count(closed);
+    return closed > 0 ? listLink(spec, text, label, lin) : text;
+  }
+  function cardLink(dim, key, text, cls) { return '<a class="rc-adv-ex-link ' + (cls || "") + '" href="' + attr(NX.cardHref(dim, key)) + '">' + text + "</a>"; }
+  function partCellHtml(key) { var i = I.info(key); return cardLink("part", key, esc(i.part_number || i.item), "is-strong"); }
+
+  function frame(id, title, notes, body, opts) {
+    opts = opts || {};
+    var noteHtml = (notes || []).filter(Boolean).map(function (n) { return '<p class="nx-note">' + n + "</p>"; }).join("");
+    return '<section class="rc-adv-card rc-adv-ex nx-block' + (opts.cls ? " " + opts.cls : "") + '" id="' + id + '" aria-labelledby="' + id + '-title"><div class="nx-block-head"><h3 class="nx-block-title" id="' + id + '-title"' + (opts.focusable ? ' tabindex="-1"' : "") + ">" + title + "</h3>" +
+      (opts.side || "") + "</div>" + noteHtml + body + "</section>";
+  }
+  function tableWrap(inner, cls) { return '<div class="rc-adv-ex-table-wrap nx-table-wrap' + (cls ? " " + cls : "") + '">' + inner + "</div>"; }
+
+  // ── Worth a look ───────────────────────────────────────────────────────────────────────────
+  function worthTitle(x) {
+    switch (x.kind) {
+      case "soon": return x.n === 1 ? "1 open invitation closes in the next 3 days" : count(x.n) + " open invitations close in the next 3 days";
+      case "nodecision": return x.n === 1 ? "1 request closed without a decision" : count(x.n) + " requests closed without a decision";
+      case "price": return x.n === 1 ? "1 part you quoted above your usual price and lost" : count(x.n) + " parts you quoted above your usual price and lost";
+      case "lines": return x.n === 1 ? "1 lost quote had items without a price" : count(x.n) + " lost quotes had items without a price";
+      case "late": return x.n === 1 ? "1 quote promised delivery later than requested" : count(x.n) + " quotes promised delivery later than requested";
+      default: return "";
+    }
+  }
+  function bname(id) { return esc(I.name("buyer", id)); }
+  function rfq(r, withTitle) { return '<span class="nx-ex-id">' + esc(r.buyer_rfq) + "</span>" + (withTitle ? ", " + esc(r.title) : ""); }
+  function worthExamples(x) {
+    var list = x.list.slice(0, 2);
+    var line = function (bits) { return "<li>" + bits.join(" \u00b7 ") + "</li>"; };
+    return '<ul class="nx-examples" aria-label="Examples">' + list.map(function (e) {
+      switch (x.kind) {
+        case "soon": return line([rfq(e, true), bname(e.buyer), "closes " + U.date(e.closes)]);
+        case "nodecision": return line([rfq(e.r, true), bname(e.r.buyer), "closed " + U.date(e.r.closes)]);
+        case "price": return line(['<span class="nx-ex-id">' + esc(e.info.part_number) + "</span> " + esc(e.info.item), "you quoted " + unit(e.lastPrice) + ", usually " + unit(e.usual), bname(e.buyer), U.date(e.lastDay)]);
+        case "lines": return line([rfq(e.r), bname(e.r.buyer), U.date(e.decided), esc(labelText(e.labels.find(function (l) { return l.k === "lines"; })))]);
+        case "late": return line([rfq(e.r), bname(e.r.buyer), U.date(e.decided), esc(labelText(e.labels.find(function (l) { return l.k === "late"; }))), e.decision === "won" ? "Won" : "Not won"]);
+        default: return "";
+      }
+    }).join("") + "</ul>";
+  }
+  function worthStep(x) {
+    switch (x.kind) {
+      case "soon": return x.n === 1 ? "Quote or decline it." : "Quote or decline them.";
+      case "nodecision": return "Ask the buyer whether they still plan to order.";
+      case "price": return x.n === 1 ? "Check the price before you quote it again." : "Check the price before you quote them again.";
+      case "lines": return "Price every item, or mark the ones you can't supply.";
+      case "late": return "Check stock before you promise a date.";
+      default: return "";
+    }
+  }
+  function worthEvidence(x) {
+    var p = ctx().periodText;
+    switch (x.kind) {
+      case "soon": return "Open now, whatever the period.";
+      case "nodecision": return "Still no decision 45 days after the request closed, " + p + ".";
+      case "price": return "More than 3% above your usual price, " + p + ".";
+      case "lines": return count(x.n) + " of " + count(x.lost) + " lost quotes, " + p + ".";
+      case "late": return "Closed quotes, " + p + ".";
+      default: return "";
+    }
+  }
+  function worthActions(x) {
+    var c = ctx();
+    var btn = function (href, text, extra) { return '<a class="rc-adv-button nx-action" href="' + attr(href) + '"' + (extra || "") + ">" + text + "</a>"; };
+    var sec = function (href, text) { return c.plan === "free" ? "" : '<a class="rc-adv-link-button nx-details" href="' + attr(href) + '">' + text + "</a>"; };
+    switch (x.kind) {
+      case "soon": return btn(NX.outHref("invitations", { soon: "1", buyer: c.f.buyer, mfr: c.f.mfr, cat: c.f.cat, loc: c.f.loc }), "See these invitations");
+      case "nodecision": return btn(NX.listHref("nd"), "See these requests", ' data-list="nd"');
+      case "price": return btn(NX.listHref("pa"), "See these quotes", ' data-list="pa"') + sec(NX.blockHref("b8", { at: "b8" }), "See all parts");
+      case "lines": return btn(NX.listHref("lu"), "See these quotes", ' data-list="lu"') + sec(NX.lostHref({ label: "lines" }), "See in Lost quotes");
+      case "late": return btn(NX.listHref("late"), "See these quotes", ' data-list="late"') + (x.lostN ? sec(NX.lostHref({ label: "late" }), "See in Lost quotes") : "");
+      default: return "";
+    }
+  }
+  function worthCard(x) {
+    return '<li class="nx-finding" data-card="' + x.kind + '"><p class="nx-finding-text">' + worthTitle(x) + "</p>" +
+      (x.kind === "late" ? '<p class="nx-finding-counts">Won ' + count(x.won) + ", lost " + count(x.lostN) + ".</p>" : "") +
+      worthExamples(x) + '<p class="nx-finding-suggest">' + esc(worthStep(x)) + '</p><p class="nx-finding-evidence">' + esc(worthEvidence(x)) + "</p>" +
+      '<div class="nx-finding-actions">' + worthActions(x) + "</div></li>";
+  }
+  /** Free with one open card: the first card built from Pro data; the invitations card only when it is the only one. */
+  NX.openCard = function (top) { return top.find(function (x) { return x.kind !== "soon"; }) || top[0] || null; };
+  function topicLine(list, lead) {
+    return '<div class="nx-locked-topics"><p><strong>' + lead + "</strong> " + list.map(function (x) { return esc(TOPIC[x.kind]); }).join(" \u00b7 ") + '.</p><button type="button" class="rc-adv-button" data-act="plans">See Pro plans</button></div>';
+  }
+  function b0() {
+    var c = ctx();
+    var w = I.worth(c.sc);
+    var top = w.top;
+    var body;
+    if (!top.length) {
+      body = '<p class="nx-quiet">Nothing needs a second look right now.</p>';
+    } else if (c.plan === "free" && !c.findingOpen) {
+      body = topicLine(top, "Pro lists what's worth a look:");
+    } else if (c.plan === "free") {
+      var open = NX.openCard(top);
+      var rest = top.filter(function (x) { return x !== open; });
+      body = '<ol class="nx-findings is-1">' + worthCard(open) + "</ol>" + (rest.length ? topicLine(rest, "Pro shows " + count(rest.length) + " more:") : "");
+    } else {
+      body = '<ol class="nx-findings is-' + top.length + '">' + top.map(worthCard).join("") + "</ol>";
+    }
+    return frame("b0", "Worth a look", [], body, { cls: "nx-b0" });
+  }
+
+  // ── Headline and numbers ───────────────────────────────────────────────────────────────────
+  function b1() {
+    var c = ctx();
+    var t = I.totals(c.sc.views);
+    var html;
+    if (!t.quoted) {
+      html = '<p class="nx-headline">No quotes in this period.</p>';
+    } else if (!t.closed.length) {
+      html = '<p class="nx-headline">' + (t.quoted === 1 ? "You've sent 1 quote in this period." : "You've sent " + count(t.quoted) + " quotes in this period.") + ' None has a decision yet.</p>';
+    } else {
+      html = '<p class="nx-headline">You won ' + wonOf(t.won.length, t.closed.length, "c", "Closed quotes: " + count(t.closed.length)) + " closed quote" + (t.closed.length === 1 ? "" : "s") + ".</p>";
+      if (t.closed.length < L.RATE_MIN) { html += '<p class="nx-subline">Win rates appear after 5 closed quotes.</p>'; }
+    }
+    return '<section class="nx-b1" id="b1" aria-label="Summary">' + html + "</section>";
+  }
+  function b2() {
+    var c = ctx();
+    var t = I.totals(c.sc.views);
+    var fn = I.funnel(c.sc);
+    var thin = t.closed.length < L.RATE_MIN;
+    var cell = function (key, label, value, caption) {
+      return '<div class="rc-adv-kpi-cell"><div class="rc-adv-kpi" data-kpi="' + key + '"><span class="rc-adv-kpi-label">' + label + '</span><span class="rc-adv-kpi-value">' + value + '</span><span class="rc-adv-kpi-caption"><span class="rc-adv-kpi-caption-text">' + caption + "</span></span></div></div>";
+    };
+    var big = function (n, spec, label) { return n > 0 && listAllowed(spec) ? '<a class="rc-adv-kpi-link" href="' + attr(NX.listHref(spec)) + '" data-list="' + spec + '" aria-label="' + attr(label) + '">' + count(n) + "</a>" : "<span>" + count(n) + "</span>"; };
+    var html = '<div class="rc-adv-kpi-strip nx-kpis" id="b2">' +
+      cell("invitations", "Invitations", big(fn.invitations.length, "inv", count(fn.invitations.length) + " invitations, see the list"), esc(count(fn.noAnswer.length) + " without an answer")) +
+      cell("quoted", "Quoted", big(t.quoted, "q", count(t.quoted) + " quoted requests, see the list"), esc(t.nodecision.length ? count(t.pending.length) + " waiting \u00b7 " + count(t.nodecision.length) + " without a decision" : count(t.pending.length) + " waiting for a decision")) +
+      cell("won", "Won", big(t.won.length, "w", count(t.won.length) + " won quotes, see the list"), esc(count(t.lost.length) + " not won")) +
+      cell("win_rate", "Win rate", "<span>" + (thin ? NO : pct(t.won.length, t.closed.length)) + "</span>", esc(thin ? "Shown after 5 closed quotes" : "of " + count(t.closed.length) + " closed"));
+    if (!(thin && t.value === 0)) {
+      html += cell("value", "Awarded value", t.won.length ? '<a class="rc-adv-kpi-link" href="' + attr(NX.listHref("w")) + '" data-list="w" aria-label="' + attr(usd(t.value) + " awarded, see the won quotes") + '">' + usd(t.value) + "</a>" : "<span>" + usd(0) + "</span>", "your awarded lines");
+    }
+    return html + "</div>";
+  }
+
+  // ── Results over time ──────────────────────────────────────────────────────────────────────
+  function series(views, w) {
+    var weeks = (Date.parse(w.to) - Date.parse(w.from)) / 86400000 <= 120;
+    var keyOf = function (day) { return weeks ? M.mondayOf(day) : day.slice(0, 7); };
+    var keys = [];
+    var cur = weeks ? M.mondayOf(w.from) : w.from.slice(0, 7);
+    var guard = 0;
+    while ((weeks ? cur <= w.to : cur <= w.to.slice(0, 7)) && guard < 400) {
+      keys.push(cur);
+      if (weeks) { cur = M.shiftIso(cur, 7); } else { var y = Number(cur.slice(0, 4)); var mo = Number(cur.slice(5, 7)) + 1; if (mo > 12) { mo = 1; y += 1; } cur = y + "-" + (mo < 10 ? "0" : "") + mo; }
+      guard += 1;
+    }
+    var b = {};
+    keys.forEach(function (k) { b[k] = { key: k, won: 0, lost: 0, pending: 0, vw: 0, vl: 0, vp: 0 }; });
+    views.forEach(function (v) {
+      var x = b[keyOf(v.day)];
+      if (!x) { return; }
+      if (v.decision === "won") { x.won += 1; x.vw += v.value; x.vl += Math.max(0, v.bid - v.value); }
+      else if (v.decision === "lost") { x.lost += 1; x.vl += v.bid; }
+      else { x.pending += 1; x.vp += v.bid; }
+    });
+    return { weeks: weeks, rows: keys.map(function (k) { return b[k]; }) };
+  }
+  function b3() {
+    var c = ctx();
+    if (c.sc.views.length < 10) { return ""; }
+    var value = c.params.m === "value";
+    var s = series(c.sc.views, c.w);
+    var tot = function (x) { return value ? x.vw + x.vl + x.vp : x.won + x.lost + x.pending; };
+    var max = Math.max.apply(null, s.rows.map(tot).concat([1]));
+    var h = function (v) { return Math.round((v / max) * 150) + "px"; };
+    var fmt = function (n) { return value ? usd(n) : count(n); };
+    var seg = '<div class="rc-insights-segmented" role="group" aria-label="Show requests or value">' + [["requests", "Requests"], ["value", "Value"]].map(function (it) {
+      var on = (value ? "value" : "requests") === it[0];
+      return '<button type="button" class="rc-insights-segment' + (on ? " is-active" : "") + '" aria-pressed="' + on + '" data-act="measure" data-value="' + it[0] + '">' + it[1] + "</button>";
+    }).join("") + "</div>";
+    var legend = '<div class="rc-adv-legend"><span class="rc-adv-legend-item"><span aria-hidden="true" class="rc-adv-swatch is-awarded"></span>Won</span><span class="rc-adv-legend-item"><span aria-hidden="true" class="rc-adv-swatch is-not-awarded"></span>Not won</span><span class="rc-adv-legend-item"><span aria-hidden="true" class="rc-adv-swatch is-pending"></span>No decision yet</span><span class="nx-muted">By the ' + (s.weeks ? "week" : "month") + " you quoted</span></div>";
+    var label = function (x) { return s.weeks ? U.dateShort(x.key) : U.MONTHS[Number(x.key.slice(5, 7)) - 1]; };
+    var cols = s.rows.map(function (x) {
+      var n = x.won + x.lost + x.pending;
+      var desc = (s.weeks ? "Week of " + U.date(x.key) : U.MONTHS_LONG[Number(x.key.slice(5, 7)) - 1] + " " + x.key.slice(0, 4)) + ": " + fmt(value ? x.vw : x.won) + " won, " + fmt(value ? x.vl : x.lost) + " not won, " + fmt(value ? x.vp : x.pending) + " with no decision yet";
+      var spec = (s.weeks ? "wk~" : "mo~") + x.key;
+      var total = n > 0 && listAllowed(spec) ? '<a class="rc-adv-week-total nx-week-link" href="' + attr(NX.listHref(spec)) + '" data-list="' + spec + '" aria-label="' + attr(desc + ". See these quotes") + '">' + fmt(tot(x)) + "</a>" : '<span class="rc-adv-week-total">' + fmt(tot(x)) + "</span>";
+      return '<div class="rc-adv-week" title="' + attr(desc) + '">' + total + '<span class="rc-adv-week-seg is-pending" style="height: ' + h(value ? x.vp : x.pending) + ';"></span><span class="rc-adv-week-seg is-not-awarded" style="height: ' + h(value ? x.vl : x.lost) + ';"></span><span class="rc-adv-week-seg is-awarded" style="height: ' + h(value ? x.vw : x.won) + ';"></span></div>';
+    }).join("");
+    var chart = '<div class="rc-adv-scroll-x"><div class="rc-adv-week-chart" role="group" aria-label="Results by ' + (s.weeks ? "week" : "month") + '" style="min-width: ' + Math.max(520, s.rows.length * 44) + 'px;"><div class="rc-adv-week-columns">' + cols + '</div><div class="rc-adv-week-labels" aria-hidden="true">' + s.rows.map(function (x) { return '<span class="rc-adv-week-label">' + label(x) + "</span>"; }).join("") + "</div></div></div>";
+    return frame("b3", "Results over time", [], '<div class="rc-adv-outcomes-controls">' + legend + '<div class="rc-adv-outcomes-actions">' + seg + "</div></div>" + chart +
+      (value ? '<p class="nx-note">US dollars. When a buyer awards only some of your lines, the rest count as not won.</p>' : ""));
+  }
+
+  // ── Show by table ──────────────────────────────────────────────────────────────────────────
+  var B4_GET = {
+    name: function (r) { return r.name; }, quoted: function (r) { return r.quoted; }, won: function (r) { return r.won * 10000 + r.closed; },
+    rate: function (r) { return r.closed >= L.RATE_MIN ? r.rate : null; }, value: function (r) { return r.won ? r.value : null; },
+  };
+  function dims() { return ["category", "manufacturer", "part", "location"].concat(D.buyers.length >= 2 ? ["buyer"] : []); }
+  NX.dims = dims;
+  function showBy(current) {
+    return '<div class="nx-showby"><span class="nx-showby-label" id="showby-label">Show by</span><div class="rc-insights-segmented" role="group" aria-labelledby="showby-label">' + dims().map(function (d) {
+      var on = d === current;
+      return '<button type="button" class="rc-insights-segment' + (on ? " is-active" : "") + '" aria-pressed="' + on + '" data-act="showby" data-value="' + d + '">' + DIM_LABEL[d] + "</button>";
+    }).join("") + "</div></div>";
+  }
+  function extremesLine(list) {
+    var e = I.extremes(list);
+    if (!e) { return ""; }
+    var link = function (r) { return r.dim === "part" ? partCellHtml(r.key) : cardLink(r.dim, r.key, esc(r.name)); };
+    return '<p class="nx-lead">Highest win rate: ' + link(e.best) + ", " + count(e.best.won) + " of " + count(e.best.closed) + ". Lowest: " + link(e.worst) + ", " + count(e.worst.won) + " of " + count(e.worst.closed) + ".</p>";
+  }
+  function b4(dim) {
+    var c = ctx();
+    if (dims().indexOf(dim) < 0) { dim = "category"; }
+    var list = I.rows(c.sc, dim);
+    var table = "b4-" + dim;
+    var sort = NX.sortOf(table, { key: "quoted", dir: "desc" });
+    var ordered = U.sortRows(list.filter(function (r) { return !r.unknown; }), sort, B4_GET).concat(list.filter(function (r) { return r.unknown; }));
+    var shown = ordered.slice(0, pageParam("nb"));
+    var sh = function (key, label, num) { return U.sortHeader(table, key, label, num, sort); };
+    var head = "<tr>" + sh("name", DIM_LABEL[dim], false) + sh("quoted", "Quoted", true) + sh("won", "Won / closed", true) + sh("rate", "Win rate", true) + sh("value", "Awarded value", true) + "</tr>";
+    var body = shown.map(function (r) {
+      var nm = r.name;
+      var nameCell = r.unknown ? '<span class="nx-muted">' + esc(nm) + "</span>" : dim === "part" ? partCellHtml(r.key) + '<span class="nx-cell-sub">' + esc(I.info(r.key).item) + "</span>" : cardLink(dim, r.key, esc(nm));
+      return '<tr><th scope="row">' + nameCell + '</th><td class="is-numeric">' + numLink(r.quoted, "e~" + dim + "~" + r.key + "~q", "Quoted requests, " + nm) +
+        '</td><td class="is-numeric">' + wonOf(r.won, r.closed, "e~" + dim + "~" + r.key + "~c", "Closed quotes, " + nm) + '</td><td class="is-numeric">' + rateCell(r.won, r.closed) +
+        '</td><td class="is-numeric">' + (r.won ? listLink("e~" + dim + "~" + r.key + "~w", usd(r.value), "Won quotes, " + nm) : NO) + "</td></tr>";
+    }).join("");
+    var notes = [];
+    if (dim === "manufacturer" || dim === "category" || dim === "part") { notes.push("A quote with several " + (dim === "part" ? "parts" : dim === "manufacturer" ? "manufacturers" : "categories") + " counts in each of their rows. Won and awarded value count only your awarded lines in that row."); }
+    var content = list.length ? extremesLine(list) + tableWrap('<table class="rc-adv-ex-table is-wide nx-table nx-sticky"><thead>' + head + "</thead><tbody>" + body + "</tbody></table>") + moreFoot(shown.length, ordered.length, "nb")
+      : '<p class="nx-quiet">No quotes with these filters.</p>';
+    return frame("b4", "Results by " + DIM_PLURAL[dim], [], '<div class="rc-adv-ex">' + content + "</div>" + notes.map(function (n) { return '<p class="nx-note">' + esc(n) + "</p>"; }).join(""), { side: showBy(dim), cls: "nx-b4" });
+  }
+
+  // ── The supplier's own quote, opened in place under a request row ─────────────────────────
+  NX.rowOpen = NX.rowOpen || {};
+  function lineResult(r, f, ql) {
+    if (r.status !== "quoted" || !r.quote) { return RESULT[r.status] || r.status; }
+    if (!ql || ql.price === null) { return "Not priced"; }
+    if (f.decision === "pending") { return "Waiting for a decision"; }
+    if (f.decision === "no_decision") { return "No decision"; }
+    return f.decision === "won" && f.lineAwarded(ql) ? "Won" : "Not won";
+  }
+  function quoteDetail(r) {
+    var q = r.quote || null;
+    var f = r.quote && r.status === "quoted" ? M.facts(r) : null;
+    var rows = r.lines.map(function (req) {
+      var k = I.keyOf(req);
+      var i = I.info(k);
+      var ql = q ? q.lines.find(function (l) { return I.keyOf(l) === k; }) : null;
+      var priced = ql && ql.price !== null;
+      var promised = priced && ql.lead !== null && ql.lead !== undefined ? U.date(M.shiftIso(q.submitted.slice(0, 10), ql.lead)) + '<span class="nx-cell-sub">' + plural(ql.lead, "day", "days") + "</span>" : NO;
+      return '<tr><th scope="row">' + (i.part_number ? esc(i.part_number) : '<span class="nx-muted">No part number</span>') + "</th><td>" + esc(i.item) + '</td><td class="is-numeric">' + count(req.qty) + " " + esc(i.uom || "EA") +
+        '</td><td class="is-numeric">' + (priced ? unit(ql.price) : q ? '<span class="nx-muted">Not priced</span>' : NO) + "</td><td>" + promised + "</td><td>" + (r.requested_delivery ? U.date(r.requested_delivery) : '<span class="nx-muted">Not given</span>') + "</td><td>" + esc(lineResult(r, f, ql)) + "</td></tr>";
+    }).join("");
+    var intro = q ? "Your quote" + (q.submitted ? ", sent " + U.date(q.submitted.slice(0, 10)) : "") + "." : "You didn't send a quote. Requested items:";
+    return '<div class="nx-detail"><p class="nx-detail-intro">' + esc(intro) + '</p><div class="nx-detail-scroll"><table class="nx-detail-table"><thead><tr><th scope="col">Part</th><th scope="col">Item</th><th scope="col" class="is-numeric">Quantity</th><th scope="col" class="is-numeric">Unit price</th><th scope="col">Promised delivery</th><th scope="col">Requested date</th><th scope="col">Result</th></tr></thead><tbody>' + rows + "</tbody></table></div></div>";
+  }
+  function domKey(key) { return key.replace(/[^a-z0-9]/gi, "-"); }
+  function rowToggle(r, scopeKey) {
+    var key = scopeKey + ":" + r.id;
+    var open = !!NX.rowOpen[key];
+    return '<button type="button" class="nx-row-toggle" data-act="row" data-value="' + attr(key) + '" aria-expanded="' + open + '" aria-controls="d-' + attr(domKey(key)) + '"><span class="nx-row-glyph" aria-hidden="true">' + (open ? "\u25be" : "\u25b8") + '</span><span class="nx-req-id">' + esc(r.buyer_rfq) + '</span><span class="rc-adv-sr-only">, ' + (open ? "hide" : "show") + " your quote</span></button>";
+  }
+  function detailRow(r, scopeKey, cols) {
+    var key = scopeKey + ":" + r.id;
+    if (!NX.rowOpen[key]) { return ""; }
+    return '<tr class="nx-detail-row" id="d-' + attr(domKey(key)) + '"><td colspan="' + cols + '">' + quoteDetail(r) + "</td></tr>";
+  }
+  NX.rowToggle = rowToggle;
+  NX.detailRow = detailRow;
+  NX.quoteDetail = quoteDetail;
+
+  // ── Lost quotes ────────────────────────────────────────────────────────────────────────────
+  function comparisonText(x) {
+    switch (x.rule) {
+      case "lines": return "You won " + count(x.a) + " of " + count(x.b) + " quotes with every item priced, and " + count(x.c) + " of " + count(x.d) + " with items missing.";
+      case "price": return "You won " + count(x.a) + " of " + count(x.b) + " quotes at or below your usual price, and " + count(x.c) + " of " + count(x.d) + " priced more than 10% above it.";
+      case "delivery": return "You won " + count(x.a) + " of " + count(x.b) + " quotes that met the requested date, and " + count(x.c) + " of " + count(x.d) + " that didn't.";
+      default: return "";
+    }
+  }
+  function comparisonBox(list) {
+    if (!list.length) { return ""; }
+    var c = ctx();
+    return '<div class="nx-patterns" data-comparisons="' + list.map(function (x) { return x.rule; }).join(",") + '">' + list.map(function (x) {
+      return '<p class="nx-pattern" data-rule="' + x.rule + '">' + esc(comparisonText(x)) + ' <span class="nx-finding-evidence">Based on ' + plural(x.base, "closed quote", "closed quotes") + ", " + esc(c.periodText) + ".</span></p>";
+    }).join("") + "</div>";
+  }
+  function lost() {
+    var c = ctx();
+    var t = I.totals(c.sc.views);
+    var intro = '<p class="nx-intro">Buyers rarely say why. Here is what was different in each quote.</p>';
+    if (!t.lost.length) {
+      return frame("lost", "Your lost quotes", [], intro + '<p class="nx-quiet">' + (NX.hasFilters() ? "No lost quotes with these filters." : "No lost quotes in this period.") + "</p>", { focusable: true });
+    }
+    var label = ["lines", "price", "late"].indexOf(c.params.label) >= 0 ? c.params.label : null;
+    var q = c.params.ls || "";
+    var counts = { lines: 0, price: 0, late: 0 };
+    var none = 0;
+    t.lost.forEach(function (v) { v.labels.forEach(function (x) { counts[x.k] += 1; }); if (!v.labels.length) { none += 1; } });
+    var lateClosed = t.closed.filter(function (v) { return v.delivery === "late"; });
+    var lateWon = lateClosed.filter(function (v) { return v.decision === "won"; }).length;
+    var chip = function (key, text, n) {
+      var on = (label || "") === key;
+      return '<button type="button" class="rc-insights-segment' + (on ? " is-active" : "") + '" data-act="label" data-value="' + key + '" aria-pressed="' + on + '">' + esc(text) + ' <span class="nx-chip-count">' + count(n) + "</span></button>";
+    };
+    var chips = ["lines", "price", "late"].filter(function (k) { return counts[k] > 0; });
+    var chipRow = chips.length ? '<div class="nx-showby nx-label-filter"><span class="nx-showby-label" id="label-filter">Show</span><div class="rc-insights-segmented" role="group" aria-labelledby="label-filter">' + chip("", "All", t.lost.length) + chips.map(function (k) { return chip(k, CHIP[k], counts[k]); }).join("") + "</div></div>" : "";
+    var facts = [];
+    if (lateClosed.length) { facts.push("Promised later than requested: " + count(lateClosed.length - lateWon) + " lost, " + count(lateWon) + " won."); }
+    facts.push(count(none) + " of " + count(t.lost.length) + " lost quotes show none of these differences.");
+    var search = '<label class="nx-field nx-field-inline"><span class="nx-field-label">Search lost quotes</span><input type="search" class="rc-adv-ex-search nx-search" data-search="lost" value="' + attr(q) + '" autocomplete="off" aria-describedby="lost-hint"></label><p class="nx-note" id="lost-hint">Request, part, item or buyer.</p>';
+    var list = I.lostList(c.sc.views, label, q);
+    var shown = list.slice(0, pageParam("n"));
+    var table = list.length ? tableWrap('<table class="rc-adv-ex-table is-wide nx-table nx-sticky" id="lost-table"><thead><tr><th scope="col">Request</th><th scope="col">What was different</th><th scope="col">Closed</th><th scope="col">Buyer</th><th scope="col" class="is-numeric">Your total</th></tr></thead><tbody>' +
+      shown.map(function (v) {
+        return '<tr><th scope="row">' + rowToggle(v.r, "lost") + '<span class="nx-cell-sub">' + esc(v.r.title) + "</span></th><td class=\"nx-diff\">" + tags(v) + "</td><td>" + U.date(v.decided) + "</td><td>" + esc(I.name("buyer", v.r.buyer)) + '</td><td class="is-numeric">' + usd(v.bid) + "</td></tr>" + detailRow(v.r, "lost", 5);
+      }).join("") + "</tbody></table>") + moreFoot(shown.length, list.length, "n")
+      : '<p class="nx-quiet" role="status">' + (q.trim() ? "No lost quotes match \u201c" + esc(q.trim()) + "\u201d." : "No lost quotes with this label.") + "</p>";
+    var cmp = comparisonBox(I.comparisons(c.sc.views).shown);
+    return frame("lost", "Your lost quotes", [], intro + cmp + '<div class="nx-lost-controls">' + search + chipRow + '<p class="nx-note nx-lost-facts">' + esc(facts.join(" ")) + "</p></div>" + '<div class="rc-adv-ex">' + table + "</div>", { focusable: true });
+  }
+
+  // ── Pricing ────────────────────────────────────────────────────────────────────────────────
+  function b10() {
+    var c = ctx();
+    var q = c.params.q || "";
+    var found = I.findParts(q);
+    var ex = I.examplePart();
+    var exText = ex ? "For example " + (ex.info.part_number || ex.info.item) + "." : "";
+    var resultText = function (p) {
+      if (!p.last) { return "Never priced \u00b7 " + plural(p.count, "quote", "quotes"); }
+      return "Last quoted " + unit(p.last.price) + " on " + U.date(p.last.v.day) + " \u00b7 " + RESULT[p.last.result] + " \u00b7 " + plural(p.count, "quote", "quotes");
+    };
+    var results = !q.trim() ? '<p class="nx-note" id="b10-hint">' + esc(exText) + "</p>"
+      : !found.length ? '<p class="nx-quiet" role="status">No parts match \u201c' + esc(q.trim()) + "\u201d.</p>"
+      : '<p class="rc-adv-sr-only" role="status">' + plural(found.length, "part matches", "parts match") + '</p><ul class="nx-part-results">' + found.slice(0, 8).map(function (p) {
+        var i = p.info;
+        return '<li><a class="nx-part-result" href="' + attr(NX.cardHref("part", p.key)) + '" data-count="' + p.count + '"><strong>' + esc(i.part_number || i.item) + "</strong><span>" + esc(i.part_number ? i.item : "No part number") + (i.manufacturerName ? " \u00b7 " + esc(i.manufacturerName) : "") + '</span><span class="nx-part-last">' + esc(resultText(p)) + "</span></a></li>";
+      }).join("") + "</ul>" + (found.length > 8 ? '<p class="nx-note">Showing 8 of ' + count(found.length) + ". Type more to narrow it down.</p>" : "");
+    return frame("b10", "Find a part", ["Searches all your quotes, whatever the period and filters."],
+      '<label class="nx-field"><span class="nx-field-label">Part number or item</span><input type="search" class="rc-adv-ex-search nx-search" data-search="part" value="' + attr(q) + '" autocomplete="off" aria-describedby="b10-hint"></label><div class="nx-part-results-wrap">' + results + "</div>");
+  }
+  function b9() {
+    var c = ctx();
+    var hl = c.params.hl || (c.params.at && c.params.at.indexOf("b9-") === 0 ? c.params.at.slice(3) : null);
+    var cats = D.categories.filter(function (x) { return !c.f.cat || x.id === c.f.cat; });
+    var rows = cats.map(function (cat) {
+      var m = I.marketRow(cat.id);
+      var inner;
+      if (!m.enough) {
+        inner = '<p class="nx-quiet">Not enough requests to compare yet.</p>';
+      } else {
+        var seg = function (cls, label, v) { return '<span class="nx-third ' + cls + '" style="flex: ' + v + ' 1 0px;"><span class="nx-third-text">' + label + " about " + v + "%</span></span>"; };
+        inner = '<div class="nx-thirds" role="img" aria-label="' + attr("Lowest third about " + m.lowest + "%, middle third about " + m.middle + "%, highest third about " + m.highest + "%") + '">' +
+          seg("is-low", "Lowest third", m.lowest) + seg("is-mid", "Middle", m.middle) + seg("is-high", "Highest third", m.highest) + "</div>" +
+          '<p class="nx-b9-line">You win about ' + m.winAtOrBelow + "% of quotes at or below the middle price, and about " + m.winAbove + "% above it.</p>";
+      }
+      return '<li class="nx-b9-row' + (hl === cat.id ? " is-highlight" : "") + '" id="b9-' + cat.id + '"><h4 class="nx-b9-name">' + esc(cat.name) + "</h4>" + inner + "</li>";
+    }).join("");
+    return frame("b9", "Your prices against other suppliers, by category", ["Ignores the period, buyer, manufacturer and location filters."],
+      '<p class="nx-intro">Share of your quotes that fell in the lowest, middle and highest third of prices. Built from closed requests at least 6 months old, from several buyers. We never show other suppliers\' prices.</p><ul class="nx-b9">' + rows + "</ul><p class=\"nx-note\">Your own prices on this page aren't affected.</p>");
+  }
+  function b8() {
+    var c = ctx();
+    if (!M.hasAnyUsual()) { return ""; }
+    var parts = I.lostAbove(c.sc.views);
+    var cmp = I.comparisons(c.sc.views).shown.filter(function (x) { return x.rule === "price"; });
+    var intro = '<p class="nx-intro">Your usual price is the middle of your own quotes for the same part over the 12 months before. Parts more than 3% above it are listed, newest loss first, with the price on that quote.</p>';
+    if (!parts.length && !cmp.length) { return ""; }
+    var body = parts.length ? tableWrap('<table class="rc-adv-ex-table is-wide nx-table nx-sticky"><thead><tr><th scope="col">Part</th><th scope="col">Item</th><th scope="col">Buyer</th><th scope="col">Last lost</th><th scope="col" class="is-numeric">Your usual price</th><th scope="col" class="is-numeric">You quoted</th><th scope="col" class="is-numeric">Above usual by</th><th scope="col" class="is-numeric">Lost quotes</th></tr></thead><tbody>' +
+      parts.map(function (e) {
+        var buyers = [];
+        e.views.forEach(function (v) { var bn = I.name("buyer", v.r.buyer); if (buyers.indexOf(bn) < 0) { buyers.push(bn); } });
+        buyers.sort();
+        return '<tr><th scope="row">' + partCellHtml(e.key) + '</th><td class="is-muted nx-wrap">' + esc(e.info.item) + '</td><td class="nx-wrap">' + buyers.map(esc).join(", ") + "</td><td>" + U.date(e.lastDay) + '</td><td class="is-numeric">' + unit(e.usual) + '</td><td class="is-numeric">' + unit(e.lastPrice) + '</td><td class="is-numeric"><strong>' + pctAbove(e.lastAbove) + '</strong></td><td class="is-numeric">' + numLink(e.views.length, "la~" + e.key, "Lost quotes with " + I.partLabel(e.key) + " above your usual price") + "</td></tr>";
+      }).join("") + "</tbody></table>")
+      : '<p class="nx-quiet">None of your lost quotes in this period had a part more than 3% above your usual price.</p>';
+    return frame("b8", "Parts you lost above your usual price", [], comparisonBox(cmp) + intro + '<div class="rc-adv-ex">' + body + "</div>", { focusable: true });
+  }
+  function repeats() {
+    if (!M.hasAnyUsual()) { return ""; }
+    var list = I.repeatParts();
+    if (!list.length) { return ""; }
+    var shown = list.slice(0, pageParam("nr"));
+    var body = tableWrap('<table class="rc-adv-ex-table is-wide nx-table nx-sticky"><thead><tr><th scope="col">Part</th><th scope="col">Item</th><th scope="col" class="is-numeric">Quotes</th><th scope="col" class="is-numeric">Usual price</th><th scope="col" class="is-numeric">Last quoted</th><th scope="col">Last result</th></tr></thead><tbody>' +
+      shown.map(function (p) {
+        return '<tr><th scope="row">' + partCellHtml(p.key) + '</th><td class="is-muted nx-wrap">' + esc(p.info.item) + '</td><td class="is-numeric">' + numLink(p.count, "pt~" + p.key, "Your quotes for " + I.partLabel(p.key)) + '</td><td class="is-numeric">' + (p.usual === null ? NO : unit(p.usual)) +
+          '</td><td class="is-numeric">' + (p.last ? unit(p.last.price) + '<span class="nx-cell-sub">' + U.date(p.last.v.day) + "</span>" : NO) + "</td><td>" + (p.last ? esc(RESULT[p.last.result]) : NO) + "</td></tr>";
+      }).join("") + "</tbody></table>");
+    var c = ctx();
+    var noneLost = I.lostAbove(c.sc.views).length ? null : "None of your lost quotes in this period had a part more than 3% above your usual price.";
+    return frame("repeats", "Parts you've quoted more than once", [noneLost, "All your quotes, whatever the period and filters."], '<div class="rc-adv-ex">' + body + moreFoot(shown.length, list.length, "nr") + "</div>");
+  }
+  function usual() {
+    if (M.hasAnyUsual()) { return ""; }
+    return frame("usual", "Your usual prices", [], '<p class="nx-quiet">You haven\'t quoted the same part often enough to compare. Look up any part above to see what you quoted.</p>');
+  }
+
+  // ── Market ─────────────────────────────────────────────────────────────────────────────────
+  function b11() {
+    var c = ctx();
+    var list = I.demand(c.f);
+    var ok = list.filter(function (d) { return d.enough; }).sort(function (a, b) { return I.rangeLow(b.posted) - I.rangeLow(a.posted) || a.invited.length - b.invited.length; });
+    var lead = ok.length ? '<p class="nx-lead">Buyers post many requests in ' + esc(ok[0].name) + ", and you were invited to " + count(ok[0].invited.length) + '. Add keywords to find more.</p><div class="nx-lead-action"><a class="rc-adv-button" href="' + attr(NX.outHref("keywords", { cat: ok[0].key })) + '">Open Keywords</a></div>' : "";
+    var body = '<table class="rc-adv-ex-table is-wide nx-table nx-sticky"><thead><tr><th scope="col">Category</th><th scope="col" class="is-numeric">Requests posted</th><th scope="col" class="is-numeric">You were invited to</th><th scope="col" class="is-numeric">You quoted</th><th scope="col">Your win rate</th></tr></thead><tbody>' +
+      list.map(function (d) {
+        return '<tr><th scope="row">' + esc(d.name) + '</th><td class="is-numeric">' + (d.enough ? esc(d.posted) : '<span class="nx-muted">Not enough buyers to show.</span>') + '</td><td class="is-numeric">' + numLink(d.invited.length, "b11~" + d.key + "~inv", "Invitations in " + d.name + ", past 12 months") +
+          '</td><td class="is-numeric">' + numLink(d.quotes.length, "b11~" + d.key + "~q", "Quoted requests in " + d.name + ", past 12 months") + "</td><td>" + rateCell(d.won, d.closed) + "</td></tr>";
+      }).join("") + "</tbody></table>";
+    return frame("b11", "Demand by category", ["Ignores the period, buyer, manufacturer and location filters."],
+      '<p class="nx-intro">Closed requests from several buyers over the past 12 months, shown as ranges.</p>' + lead + '<div class="rc-adv-ex">' + tableWrap(body) + "</div>" +
+      '<p class="nx-note">Your own columns cover the same 12 months.</p>');
+  }
+  function b12() {
+    var c = ctx();
+    var fn = I.funnel(c.sc);
+    if (!fn.declined.length && !fn.noAnswer.length) { return ""; }
+    var by = {};
+    fn.declined.forEach(function (r) { by[r.decline_reason] = (by[r.decline_reason] || 0) + 1; });
+    var reasons = Object.keys(by).sort(function (a, b) { return by[b] - by[a] || a.localeCompare(b); });
+    var lead = fn.noAnswer.length ? '<p class="nx-lead">' + listLink("na", fn.noAnswer.length === 1 ? "1 invitation" : count(fn.noAnswer.length) + " invitations", "Invitations closed without an answer") + " closed without an answer.</p>" : "";
+    var body = reasons.length ? '<p class="nx-intro">By the reason you gave.</p>' + tableWrap('<table class="rc-adv-ex-table nx-table nx-sticky"><thead><tr><th scope="col">Reason</th><th scope="col" class="is-numeric">Requests</th></tr></thead><tbody>' +
+      reasons.map(function (k) { return '<tr><th scope="row">' + esc(k) + '</th><td class="is-numeric">' + numLink(by[k], "dec~" + I.reasonId(k), "Declined, " + k) + "</td></tr>"; }).join("") + "</tbody></table>", "is-bare")
+      : '<p class="nx-quiet">You didn\'t decline any requests in this period.</p>';
+    return frame("b12", "Requests you declined", [], lead + body);
+  }
+  function linkB9() {
+    return '<p class="nx-section-link"><a class="rc-adv-link-button" href="' + attr(NX.blockHref("b9", { at: "b9" })) + '">See how your prices compare, by category <span aria-hidden="true">\u2192</span></a></p>';
+  }
+
+  // ── Cards ──────────────────────────────────────────────────────────────────────────────────
+  function lostHere(dim, key, t) {
+    var lost = t.lost;
+    if (!lost.length) { return frame("lost-here", "Lost quotes here", [], '<p class="nx-quiet">No lost quotes here in this period.</p>'); }
+    var n = { lines: 0, price: 0, late: 0 };
+    lost.forEach(function (v) { v.labels.forEach(function (x) { n[x.k] += 1; }); });
+    var bits = [];
+    if (n.lines) { bits.push(count(n.lines) + " with items not priced"); }
+    if (n.price) { bits.push(count(n.price) + " above your usual price"); }
+    if (n.late) { bits.push(count(n.late) + " later than requested"); }
+    var head = lost.length === 1 ? "1 lost quote" : count(lost.length) + " lost quotes";
+    var line = bits.length ? head + ": " + bits.join(", ") + "." : head + ", none with these differences.";
+    var param = { buyer: "buyer", manufacturer: "mfr", category: "cat", location: "loc" }[dim];
+    var extra = {}; extra[param] = key;
+    return frame("lost-here", "Lost quotes here", [], '<p class="nx-intro">' + esc(line) + '</p><div><a class="rc-adv-button" href="' + attr(NX.lostHref(extra)) + '">See them in Lost quotes</a></div>');
+  }
+  function partsHere(sc, lin) {
+    var list = I.partsIn(sc);
+    if (!list.length) { return frame("parts", "Parts quoted here", [], '<p class="nx-quiet">No parts quoted here in this period.</p>'); }
+    var shown = list.slice(0, pageParam("nr"));
+    var body = '<table class="rc-adv-ex-table is-wide nx-table nx-sticky"><thead><tr><th scope="col">Part</th><th scope="col">Item</th><th scope="col" class="is-numeric">Times quoted</th><th scope="col" class="is-numeric">Won</th><th scope="col" class="is-numeric">Last price</th><th scope="col">Last result</th></tr></thead><tbody>' +
+      shown.map(function (p) {
+        var i = p.info;
+        var nm = i.part_number ? partCellHtml(p.key) : cardLink("part", p.key, '<span class="nx-muted">No part number</span>');
+        return '<tr><th scope="row">' + nm + '</th><td class="is-muted">' + esc(i.item) + '</td><td class="is-numeric">' + numLink(p.quoted.length, "e~part~" + p.key + "~q", "Quotes with " + I.partLabel(p.key), lin) + '</td><td class="is-numeric">' + numLink(p.won.length, "e~part~" + p.key + "~w", "Won quotes with " + I.partLabel(p.key), lin) +
+          '</td><td class="is-numeric">' + unit(p.last.price) + "</td><td>" + esc(RESULT[p.last.result]) + '<span class="nx-cell-sub">' + U.date(p.last.r.quote.submitted.slice(0, 10)) + "</span></td></tr>";
+      }).join("") + "</tbody></table>";
+    return frame("parts", "Parts quoted here", ["In the selected period."], '<div class="rc-adv-ex">' + tableWrap(body) + moreFoot(shown.length, list.length, "nr") + "</div>");
+  }
+  function entityCard(dim, key) {
+    var c = ctx();
+    var lin = dim + "~" + key;
+    var sc = c.sc;
+    var t = I.totals(sc.views);
+    var title = esc(I.name(dim, key));
+    var head = '<div class="nx-card-head"><p class="nx-card-kind">' + DIM_LABEL[dim] + '</p><h2 class="nx-card-title" tabindex="-1" data-screen-heading="">' + title + "</h2>" +
+      '<p class="nx-card-line">Won ' + wonOf(t.won.length, t.closed.length, "c", "Closed quotes, " + I.name(dim, key), lin) + " closed quotes \u00b7 " + (t.won.length ? listLink("w", usd(t.value), "Won quotes, " + I.name(dim, key), lin) : usd(0)) + " awarded</p>" +
+      (dim === "category" ? '<p class="nx-card-line"><a class="rc-adv-link-button" href="' + attr(NX.blockHref("b9", { at: "b9-" + key, hl: key })) + '">Compare your prices in this category</a></p>' : "") + "</div>";
+    if (sc.empty || !sc.views.length) {
+      return head + '<div class="rc-adv-ex-statement" role="status"><p class="rc-adv-ex-statement-title">No quotes for ' + title + " with these filters.</p>" +
+        (NX.hasFilters() ? '<button type="button" class="rc-adv-ex-button" data-act="clear-filters">Clear filters</button>' : "") + "</div>";
+    }
+    return head + lostHere(dim, key, t) + partsHere(sc, lin);
+  }
+  function deliveryPromised(row) {
+    if (row.lead === null || row.lead === undefined) { return '<span class="nx-muted">No lead time</span>'; }
+    var days = plural(row.lead, "day", "days");
+    if (row.late === null || row.late === undefined) { return days; }
+    return days + " \u00b7 " + (row.late <= 0 ? "on time" : plural(row.late, "day", "days") + " late");
+  }
+  function pctAbove(r) { var x = r * 100; return "+" + (x < 10 ? Math.floor(x * 10) / 10 : Math.round(x)) + "%"; }
+  function range(a, b) { return unit(a) === unit(b) ? unit(a) : unit(a) + "\u2013" + unit(b); }
+  function partCard(key) {
+    var h = I.partStats(key);
+    var i = h.info;
+    var title = esc(i.part_number ? i.part_number + " \u00b7 " + i.item : i.item);
+    var bits = [];
+    if (!i.part_number) { bits.push("No usual price: this item has no part number."); }
+    else { bits.push(h.usual !== null ? "Your usual price " + unit(h.usual) + "." : "No usual price yet: it needs two quotes of this part within 12 months."); }
+    if (h.wonMin !== null) { bits.push("Won at " + range(h.wonMin, h.wonMax) + "."); }
+    if (h.lostMin !== null) { bits.push("Not won at " + range(h.lostMin, h.lostMax) + "."); }
+    if (h.last) { bits.push("Last quoted " + unit(h.last.price) + " on " + U.date(h.last.v.day) + "."); }
+    var head = '<div class="nx-card-head"><p class="nx-card-kind">Part' + (i.manufacturerName ? " \u00b7 " + esc(i.manufacturerName) : "") + '</p><h2 class="nx-card-title" tabindex="-1" data-screen-heading="">' + title + "</h2>" +
+      '<p class="nx-card-line">' + esc(bits.join(" ")) + '</p><p class="nx-note">All your quotes for this part, whatever the period and filters.</p></div>';
+    if (!h.rows.length) { return head + '<p class="nx-quiet">No quotes for this part.</p>'; }
+    var table = '<table class="rc-adv-ex-table is-wide nx-table nx-sticky"><thead><tr><th scope="col">Date</th><th scope="col">Buyer</th><th scope="col" class="is-numeric">Quantity</th><th scope="col" class="is-numeric">Your unit price</th><th scope="col">Delivery promised</th><th scope="col">Result</th></tr></thead><tbody>' +
+      h.rows.map(function (row) {
+        return '<tr><th scope="row">' + U.date(row.v.day) + '<span class="nx-cell-sub">' + esc(row.v.r.buyer_rfq) + "</span></th><td>" + esc(I.name("buyer", row.v.r.buyer)) + '</td><td class="is-numeric">' + count(row.qty) + " " + esc(i.uom) +
+          '</td><td class="is-numeric">' + (row.price === null ? '<span class="nx-muted">Not priced</span>' : unit(row.price)) + "</td><td>" + (row.price === null ? NO : deliveryPromised(row)) + "</td><td>" + esc(RESULT[row.result]) + "</td></tr>";
+      }).join("") + "</tbody></table>";
+    return head + frame("part-quotes", "Your quotes for this part", [], '<div class="rc-adv-ex">' + tableWrap(table) + '</div><div class="nx-block-foot"><a class="rc-adv-button" href="' + attr(NX.listHref("pt~" + key)) + '" data-list="pt~' + attr(key) + '">Open all ' + plural(h.rows.length, "request", "requests") + "</a></div>");
+  }
+
+  // ── Free: lock cards with sample data ─────────────────────────────────────────────────────
+  function sampleTable(head, rows) {
+    return '<table class="rc-adv-ex-table is-wide nx-table"><thead><tr>' + head.map(function (h, i) { return '<th scope="col"' + (i ? ' class="is-numeric"' : "") + ">" + h + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      rows.map(function (r) { return "<tr>" + r.map(function (cell, i) { return i ? '<td class="is-numeric">' + cell + "</td>" : '<th scope="row">' + cell + "</th>"; }).join("") + "</tr>"; }).join("") + "</tbody></table>";
+  }
+  function sample(kind) {
+    if (kind === "results") {
+      return sampleTable(["Category", "Quoted", "Won / closed", "Win rate", "Awarded value"], [["Bearings and seals", "46", "16 of 38", "42%", "$18,450"], ["Pumps and valves", "34", "11 of 29", "38%", "$9,860"], ["Motor controls", "19", "5 of 15", "33%", "$3,940"], ["Filters and strainers", "6", "2 of 5", "40%", "$415"]]);
+    }
+    if (kind === "lost") {
+      return sampleTable(["Request", "Closed", "What was different"], [["VT-20418", "Nov 28", "2 items not priced"], ["VT-20377", "Nov 21", "\u2014"], ["OW-11902", "Nov 14", "9% above your usual price"], ["VT-20301", "Nov 9", "4 days later than requested"], ["OW-11870", "Nov 2", "\u2014"]]);
+    }
+    if (kind === "pricing") {
+      return sampleTable(["Part", "Your usual price", "You quoted", "Above usual by", "Lost quotes"], [["BB-6204", "$14.80", "$18.35", "+24%", "2"], ["OP-310", "$186", "$214", "+15%", "1"], ["CV-150", "$96.50", "$109", "+13%", "2"]]);
+    }
+    return sampleTable(["Category", "Requests posted", "You were invited to", "You quoted", "Your win rate"], [["Bearings and seals", "2,500\u20135,000", "64", "41", "45%"], ["Pumps and valves", "1,000\u20132,500", "38", "30", "36%"], ["Motor controls", "500\u20131,000", "21", "15", "42%"]]);
+  }
+  function lock(kind) {
+    var c = ctx();
+    var lostN = I.totals(c.sc.views).lost.length;
+    var title = { results: "See which categories, brands and parts you win with", lost: lostN ? "See what was different in your " + (lostN === 1 ? "1 lost quote" : count(lostN) + " lost quotes") : "See what was different in the quotes you lose", pricing: "See what you quoted before and when a higher price lost", market: "See how many requests buyers post in your categories" }[kind];
+    return '<section class="rc-adv-card nx-lock" id="lock-' + kind + '" aria-labelledby="lock-' + kind + '-title"><div class="nx-lock-text"><h3 class="nx-block-title" id="lock-' + kind + '-title">' + esc(title) + '</h3><p>Included in Pro. $49 a month or $499 a year.</p><div><button type="button" class="rc-adv-button nx-lock-button" data-act="plans">See Pro plans</button></div></div>' +
+      '<div class="nx-sample"><p class="nx-sample-label">Sample data, not your results</p><div class="nx-sample-body" inert="" aria-hidden="true">' + sample(kind) + "</div></div></section>";
+  }
+
+  NX.blocks = { b0: b0, b1: b1, b2: b2, b3: b3, b4: b4, lost: lost, b8: b8, repeats: repeats, usual: usual, b9: b9, b10: b10, b11: b11, b12: b12, linkB9: linkB9, lock: lock, entityCard: entityCard, partCard: partCard };
+  NX.labels = { DIM_LABEL: DIM_LABEL, RESULT: RESULT, TOPIC: TOPIC, CHIP: CHIP };
+  NX.labelText = labelText;
+  NX.comparisonText = comparisonText;
+})();
