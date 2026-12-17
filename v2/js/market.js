@@ -1,10 +1,12 @@
-/* Fictional market figures by broad category. Shares are of the supplier's own quotes, rounded to 5 percent. No pool sizes, no other supplier's price. */
+/* Invented market figures by broad category. Shares are of the supplier's own quotes, rounded to 5 percent. No pool sizes, no other supplier's price. Win rates are set from the supplier's own win rate in insights.js. */
 window.PROTO_MARKET = {
+  /* Where the market has enough requests like this supplier's to compare prices. */
+  enoughFor: { small: [], medium: [], large: ["electrical", "workshop", "hydraulics"] },
   prices: {
-    electrical: { enough: true, lowest: 20, middle: 35, highest: 45, winAtOrBelow: 60, winAbove: 30 },
-    workshop: { enough: true, lowest: 40, middle: 40, highest: 20, winAtOrBelow: 60, winAbove: 45 },
-    safety: { enough: true, lowest: 35, middle: 40, highest: 25, winAtOrBelow: 55, winAbove: 45 },
-    hydraulics: { enough: true, lowest: 20, middle: 35, highest: 45, winAtOrBelow: 40, winAbove: 20 },
+    electrical: { enough: true, lowest: 20, middle: 35, highest: 45 },
+    workshop: { enough: true, lowest: 40, middle: 40, highest: 20 },
+    safety: { enough: true, lowest: 35, middle: 40, highest: 25 },
+    hydraulics: { enough: true, lowest: 20, middle: 35, highest: 45 },
     fasteners: { enough: false }
   },
   demand: {

@@ -14,7 +14,7 @@
   var PLAN = /(^|[?&])plan=free(&|$)/.test(window.location.search) ? "free" : "pro";
   var FINDING_OPEN = PLAN === "free" && /(^|[?&])finding=open(&|$)/.test(window.location.search);
   var KEEP = ["p", "from", "to", "buyer", "mfr", "cat", "loc", "by", "m"];
-  var ORDER = ["p", "from", "to", "buyer", "mfr", "cat", "loc", "by", "m", "label", "ls", "n", "nb", "nr", "soon", "q", "hl", "at", "list", "lin"];
+  var ORDER = ["p", "from", "to", "buyer", "mfr", "cat", "loc", "by", "m", "label", "ls", "n", "nb", "nr", "soon", "known", "q", "hl", "at", "list", "lin"];
   var DIMS = { buyer: true, manufacturer: true, category: true, location: true, part: true };
   var LOCKED = { b4: true, lost: true, b8: true, repeats: true, usual: true, b9: true, b10: true, b11: true };
 
@@ -194,15 +194,20 @@
         }).join("") + "</ul>" + '<p class="nx-note" role="status">' + (Object.keys(S.keywords).filter(function (k) { return S.keywords[k]; }).length ? count(Object.keys(S.keywords).filter(function (k) { return S.keywords[k]; }).length) + " added. New invitations can take a day to arrive." : "") + "</p>";
     } else {
       var soon = p.soon === "1";
+      var knownMode = p.known === "1";
       var f0 = filters();
-      var rows = I.openInvitations(f0, soon).slice();
-      var title = soon ? "Invitations closing in the next 3 days" : "Open invitations";
-      var intro = (soon ? "Quote or decline them before they close." : "Invitations you haven't answered yet. Decline the ones you won't quote, so buyers know.") + (filterText(f0) !== "No filters" ? " " + filterText(f0) + "." : "");
-      var table = rows.length ? '<div class="rc-adv-ex"><div class="rc-adv-ex-table-wrap nx-table-wrap"><table class="rc-adv-ex-table is-wide nx-table nx-sticky"><thead><tr><th scope="col">Request</th><th scope="col">Buyer</th><th scope="col">Invited</th><th scope="col">Closes</th><th scope="col">Items</th><th scope="col"><span class="rc-adv-sr-only">Actions</span></th></tr></thead><tbody>' +
+      var knownList = I.knownInvites(f0);
+      var knownBy = {};
+      knownList.forEach(function (x) { knownBy[x.r.id] = x; });
+      var rows = knownMode ? knownList.map(function (x) { return x.r; }) : soon ? I.openSoon(f0).filter(function (r) { return !knownBy[r.id]; }) : I.openInvitations(f0, false).slice();
+      var title = knownMode ? "Invitations for parts you've quoted before" : soon ? "Invitations closing in the next 3 days" : "Open invitations";
+      var intro = (knownMode ? "Check your last price before you quote. Not-won parts come first." : soon ? "Quote or decline them before they close." : "Invitations you haven't answered yet. Decline the ones you won't quote, so buyers know.") + (filterText(f0) !== "No filters" ? " " + filterText(f0) + "." : "");
+      var table = rows.length ? '<div class="rc-adv-ex"><div class="rc-adv-ex-table-wrap nx-table-wrap"><table class="rc-adv-ex-table is-wide nx-table nx-sticky"><thead><tr><th scope="col">Request</th><th scope="col">Buyer</th><th scope="col">Invited</th><th scope="col">Closes</th><th scope="col">' + (knownMode ? "Part you've quoted before" : "Items") + '</th><th scope="col"><span class="rc-adv-sr-only">Actions</span></th></tr></thead><tbody>' +
         rows.map(function (r) {
           var dec = !!S.declined[r.id];
           return '<tr><th scope="row">' + esc(r.buyer_rfq) + '<span class="nx-cell-sub">' + esc(r.title) + '</span><span class="nx-cell-sub">Delivered to ' + esc(I.name("location", r.ship_to)) + "</span></th><td>" + esc(I.name("buyer", r.buyer)) + "</td><td>" + U.date(r.invited) + "</td><td>" + U.date(r.closes) + "</td><td>" +
-            r.lines.map(function (l) { return esc(I.partLabel(I.keyOf(l))); }).join(", ") + "</td>" +
+            (knownMode ? knownBy[r.id].known.map(function (k) { var i = I.info(k.key); return '<span class="nx-known"><a class="rc-adv-ex-link is-strong" href="' + attr(build({ section: "pricing", card: { dim: "part", key: k.key }, params: {} })) + '">' + esc(i.part_number) + "</a> " + esc(i.item) + '<span class="nx-cell-sub">Last quoted ' + U.unit(k.last.price) + " on " + U.date(k.last.v.day) + " \u00b7 " + esc(NX.labels.RESULT[k.last.result]) + "</span></span>"; }).join("")
+              : r.lines.map(function (l) { return esc(I.partLabel(I.keyOf(l))); }).join(", ")) + "</td>" +
             '<td class="nx-actions-cell"><button type="button" class="rc-adv-button" data-act="quote-inv" data-value="' + r.id + '"' + (dec ? " disabled" : "") + '>Quote</button><button type="button" class="rc-adv-button" data-act="decline" data-value="' + r.id + '" aria-pressed="' + dec + '">' + (dec ? "Declined \u00b7 Undo" : "Decline") + "</button></td></tr>";
         }).join("") + "</tbody></table></div></div>"
         : '<p class="nx-quiet">No open invitations right now.</p>';
@@ -226,6 +231,7 @@
       case "na": base = "Invitations closed without an answer"; break;
       case "dec": base = "Declined"; what = I.reasonText(p[1]); break;
       case "nd": base = "Requests closed without a decision"; break;
+      case "wt": base = "Requests still waiting for a decision"; what = "closed 8 to 21 days ago"; break;
       case "pa": base = "Lost quotes"; what = "a part more than 3% above your usual price"; break;
       case "lu": base = "Lost quotes"; what = "items not priced"; break;
       case "late": base = "Closed quotes"; what = "promised later than requested"; break;
@@ -246,6 +252,7 @@
     var k = spec.split("~")[0];
     if (k === "b11") { return "Past 12 months \u00b7 filters don't apply"; }
     if (k === "pt") { return "All dates \u00b7 filters don't apply"; }
+    if (k === "wt") { return "Any period \u00b7 " + filterText(f); }
     return M.PERIOD_NAME[periodChoice().kind] && periodChoice().kind !== "custom" ? M.PERIOD_NAME[periodChoice().kind] + " \u00b7 " + U.rangeText(win()) + " \u00b7 " + filterText(f) : U.rangeText(win()) + " \u00b7 " + filterText(f);
   }
   function bidOf(r) {

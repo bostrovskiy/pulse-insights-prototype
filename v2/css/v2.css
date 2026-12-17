@@ -33,3 +33,12 @@ table.nx-table td.nx-diff { white-space: normal; min-width: 150px; }
 @media (max-width: 720px) { .nx-findings, .nx-findings.is-2 { grid-template-columns: minmax(0, 1fr); } }
 .nx-label-filter .rc-insights-segment { min-height: 32px; height: auto; color: var(--rc-ink-2); }
 .nx-label-filter .rc-insights-segment.is-active { color: var(--rc-accent-ink); }
+#lost-table tbody th .nx-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; white-space: normal; }
+.nx-card-story { margin: 0; font-size: var(--rc-font-size-l); font-weight: 600; color: var(--rc-ink); }
+.nx-section-note { margin: 0; padding: 12px 16px; border: 1px dashed var(--rc-line-2); border-radius: var(--rc-radius-m); font-size: var(--rc-font-size-base); color: var(--rc-ink-2); }
+.nx-known { display: block; white-space: normal; }
+.nx-known + .nx-known { margin-top: 6px; }
+@media (max-width: 640px) {
+  .nx-label-filter .rc-insights-segmented { flex-wrap: wrap; max-width: 100%; }
+  .nx-label-filter .rc-insights-segment { border-bottom: 1px solid var(--rc-line-2); }
+}
