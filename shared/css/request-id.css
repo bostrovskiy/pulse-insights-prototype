@@ -1,0 +1,5 @@
+.rc-adv-request-line { display: block; }
+.rc-adv-request-value { white-space: nowrap; }
+.rc-adv-records-id .rc-adv-request-line { white-space: nowrap; }
+.rc-adv-records-id.is-link .rc-adv-request-line { text-decoration: underline; text-underline-offset: 2px; }
+.rc-adv-records-id .rc-adv-request-line.is-secondary { font-size: var(--rc-font-size-m); font-weight: var(--rc-font-weight-regular); color: var(--rc-ink-3); }
