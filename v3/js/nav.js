@@ -1,4 +1,4 @@
-/* Insights sections, version 3: the supplier's own data only. "awards" is empty unless ?price=award or ?price=thirds is set. */
+/* Insights sections. */
 window.INSIGHTS_LAYOUT = {
   sections: [
     { id: "results", label: "Results", lock: "results", blocks: ["trial-top", "b1", "b0", "b2", "start", "b4", "b3", "b12", "trial", "opps"] },
