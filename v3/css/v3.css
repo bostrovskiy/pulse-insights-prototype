@@ -1,0 +1,18 @@
+/* Version 3: trial line, trial block, own-count lock cards, the short page, demand rows. */
+.nx-trial-line { margin: 4px 0 0; font-size: var(--rc-font-size-m); color: var(--rc-ink-2); }
+.nx-trial-line .rc-adv-link-button { font-size: inherit; }
+.nx-trial { gap: 8px; }
+.nx-trial.is-ended { border-color: var(--rc-ink-3); }
+.nx-trial-facts, .nx-later { display: flex; flex-direction: column; gap: 6px; margin: 0; padding-left: 18px; font-size: var(--rc-font-size-base); color: var(--rc-ink); line-height: 1.45; }
+.nx-lock.is-own { grid-template-columns: minmax(0, 1fr); }
+.nx-lock.is-own .nx-block-title { font-size: var(--rc-font-size-l); }
+.nx-lock-price { margin: 0; font-size: var(--rc-font-size-m); color: var(--rc-ink-2); }
+.nx-start .nx-subtitle { margin: 6px 0 0; }
+.nx-demand { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.nx-demand li { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid var(--rc-line); font-size: var(--rc-font-size-base); color: var(--rc-ink-2); }
+.nx-demand li strong { min-width: 180px; color: var(--rc-ink); }
+.nx-demand + .nx-section-link { margin-top: 10px; }
+.nx-flags { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.nx-flag-line { margin: 0; font-size: var(--rc-font-size-l); font-weight: 600; color: var(--rc-ink); }
+.nx-inbox-insight { margin: 4px 0 12px; padding: 8px 12px; border: 1px solid var(--rc-line); border-radius: var(--rc-radius-m); background: var(--rc-bg-3); font-size: var(--rc-font-size-base); color: var(--rc-ink); }
+.nx-lock-action { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }

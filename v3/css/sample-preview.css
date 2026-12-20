@@ -1,0 +1,25 @@
+.rc-adv-sample { display: flex; flex-direction: column; gap: 16px; min-width: 0px; }
+.rc-adv-banner.rc-adv-sample-banner { align-items: center; justify-content: space-between; gap: 12px 24px; padding: 16px 20px; border-left: 4px solid var(--rc-accent); background: var(--rc-selected-soft); color: var(--rc-ink-2); }
+.rc-adv-sample-banner-text { display: flex; flex: 1 1 320px; flex-direction: column; gap: 4px; min-width: 0px; }
+.rc-adv-sample-banner-title { font-size: var(--rc-font-size-l); font-weight: var(--rc-font-weight-semibold); color: var(--rc-ink); }
+.rc-adv-sample-banner-action { flex: 0 0 auto; }
+.rc-adv-sample-block { display: flex; flex-direction: column; gap: 12px; min-width: 0px; padding: 12px 14px 14px; border: 1.5px dashed var(--rc-control-hover-border); border-radius: var(--rc-radius-l); background-color: var(--rc-strip-bg); background-image: repeating-linear-gradient(
+    135deg,
+    var(--rc-bg-3) 0,
+    var(--rc-bg-3) 2px,
+    transparent 2px,
+    transparent 10px
+  ); user-select: none; }
+.rc-adv-sample-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; }
+.rc-adv-sample-head > .rc-adv-sample-tag:only-child { margin-left: auto; }
+.rc-tag.rc-adv-sample-tag { flex: 0 0 auto; border: 1px solid var(--rc-line-2); border-radius: 4px; padding: 2px 7px; background: var(--rc-bg-1); color: var(--rc-ink-2); font-size: var(--rc-font-size-xs); font-weight: var(--rc-font-weight-bold); letter-spacing: 0.04em; vertical-align: middle; }
+h3 > .rc-tag.rc-adv-sample-tag { margin-left: 8px; position: relative; top: -1px; }
+.rc-adv-sample-illustration, .rc-adv-sample-block [inert] { pointer-events: none; }
+.rc-adv-sample-illustration { min-width: 0px; }
+.rc-adv-sample-name { margin: 0px; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; color: var(--rc-ink); }
+@media (max-width: 640px) {
+  .rc-adv-banner.rc-adv-sample-banner { flex-direction: column; align-items: stretch; }
+  .rc-adv-sample-banner-text { flex-basis: auto; }
+  .rc-adv-sample-banner-action { align-self: flex-start; }
+  .rc-adv-sample-block { padding: 10px; }
+}
