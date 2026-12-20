@@ -1,0 +1,46 @@
+/* Version 3: trial line, trial block, own-count lock cards, the short page, demand rows. */
+.nx-trial-line { margin: 4px 0 0; font-size: var(--rc-font-size-m); color: var(--rc-ink-2); }
+.nx-trial-line .rc-adv-link-button { font-size: inherit; }
+.nx-trial { gap: 8px; }
+.nx-trial.is-ended { border-color: var(--rc-ink-3); }
+.nx-trial-facts, .nx-later { display: flex; flex-direction: column; gap: 6px; margin: 0; padding-left: 18px; font-size: var(--rc-font-size-base); color: var(--rc-ink); line-height: 1.45; }
+.nx-lock.is-own { grid-template-columns: minmax(0, 1fr); }
+.nx-lock.is-own .nx-block-title { font-size: var(--rc-font-size-l); }
+.nx-lock-price { margin: 0; font-size: var(--rc-font-size-m); color: var(--rc-ink-2); }
+.nx-start .nx-subtitle { margin: 6px 0 0; }
+.nx-demand { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.nx-demand li { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid var(--rc-line); font-size: var(--rc-font-size-base); color: var(--rc-ink-2); }
+.nx-demand li strong { min-width: 180px; color: var(--rc-ink); }
+.nx-demand + .nx-section-link { margin-top: 10px; }
+.nx-inbox-insight { margin: 4px 0 12px; padding: 8px 12px; border: 1px solid var(--rc-line); border-radius: var(--rc-radius-m); background: var(--rc-bg-3); font-size: var(--rc-font-size-base); color: var(--rc-ink); }
+.nx-lock-action { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+/* Final mockup: Open now, folded rows, "What Pro shows you". */
+.nx-open-list { display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0; list-style: none; }
+.nx-open-item { padding: 10px 0; border-bottom: 1px solid var(--rc-line); }
+.nx-open-item:first-child { padding-top: 2px; }
+.nx-open-head { margin: 0; font-size: var(--rc-font-size-base); font-weight: 600; color: var(--rc-ink); }
+.nx-open-buyer { font-weight: 400; color: var(--rc-ink-2); }
+.nx-open-lines { margin: 4px 0 0; padding-left: 18px; font-size: var(--rc-font-size-base); color: var(--rc-ink); line-height: 1.45; }
+.nx-open-last { display: block; font-size: var(--rc-font-size-m); color: var(--rc-ink-2); }
+.nx-open-when { margin: 4px 0 0; font-size: var(--rc-font-size-m); color: var(--rc-ink-2); }
+.nx-open-closes { color: var(--rc-ink); }
+.nx-open.is-main { border-width: 2px; }
+.nx-open.is-main .nx-block-title { font-size: var(--rc-font-size-xl, 20px); }
+.nx-fold { margin: 8px 0 0; }
+.nx-folded-row th, .nx-folded-row td { color: var(--rc-ink-2); }
+.nx-trial-facts.is-tagged { list-style: none; padding-left: 0; }
+.nx-trial-facts.is-tagged li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.nx-tag-locked { background: var(--rc-bg-3); }
+.nx-trial-example { margin-top: 6px; }
+.nx-trial-example .nx-note { margin: 0 0 4px; }
+/* A list opened from a part has six columns: a wider panel so the result stays in view. */
+.nx-panel[data-list-kind="part"] { width: min(900px, 100vw); }
+.nx-panel[data-list-kind="part"] .rc-adv-ex-table th, .nx-panel[data-list-kind="part"] .rc-adv-ex-table td { padding-left: 10px; padding-right: 10px; }
+/* Open invitations as one line under the numbers. */
+.nx-open-line { margin: 10px 0 4px; font-size: var(--rc-font-size-base); color: var(--rc-ink-2); }
+/* Admin bar (?admin=1): yellow, above everything, clearly not the supplier's page. */
+.nx-admin { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 8px 16px; background: #fde68a; border-bottom: 1px solid #d4a72c; color: #3b2a00; font: 13px/1.4 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+.nx-admin-who { margin: 0; }
+.nx-admin-switches { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.nx-admin-switch { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap; }
+.nx-admin-note { color: #7a5a00; }

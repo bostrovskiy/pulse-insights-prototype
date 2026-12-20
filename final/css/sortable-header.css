@@ -1,0 +1,6 @@
+.rc-adv-ex-sort { display: inline-flex; align-items: center; gap: var(--rc-space-4); min-height: 34px; padding: 0px; border-width: medium; border-style: none; border-color: currentcolor; border-image: none; background: none; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
+.rc-adv-ex-sort:hover, .rc-adv-ex-sort.is-active { color: var(--rc-ink); }
+.rc-adv-ex-sort:focus-visible { outline: 2px solid var(--rc-focus-ring); outline-offset: 2px; }
+.rc-adv-ex-sort-icon { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 14px; color: var(--rc-ink-3); opacity: 0.55; }
+.rc-adv-ex-sort:hover .rc-adv-ex-sort-icon, .rc-adv-ex-sort:focus-visible .rc-adv-ex-sort-icon { color: var(--rc-ink-2); opacity: 1; }
+.rc-adv-ex-sort.is-active .rc-adv-ex-sort-icon { color: var(--rc-ink); opacity: 1; }
